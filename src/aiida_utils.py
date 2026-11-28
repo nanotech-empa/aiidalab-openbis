@@ -478,6 +478,19 @@ def _pw_relax_base(workchain):
         return workchain.inputs.base_relax
 
 
+def _qe_relax_mode(workchain):
+    """Identify an ionic relaxation with a final structure, in either QE namespace."""
+    final = getattr(workchain.outputs, "output_structure", None)
+    if not isinstance(final, orm.StructureData):
+        return None
+    try:
+        parameters = _node_mapping(_pw_relax_base(workchain).pw.parameters)
+    except (AttributeError, NotExistentAttributeError):
+        return None
+    mode = str(parameters.get("CONTROL", {}).get("calculation", "")).strip().lower()
+    return mode if mode in {"relax", "vc-relax"} else None
+
+
 def get_dft_parameters_qe(inputs, outputs):
     """Retrieves from QE workchains the parameters needed to create the DFT object
     in input the inputs of QE workchain and the output_parameters. Will be simplified when QeAppWorkchain
@@ -565,15 +578,19 @@ def is_structure_optimized(structure_uuid):
     if creator.process_label == "QeAppWorkChain":
         for wc in creator.called_descendants:
             if wc.process_label == "PwRelaxWorkChain":
+                mode = _qe_relax_mode(wc)
+                if not mode or str(wc.outputs.output_structure.uuid) != str(
+                    structure_uuid
+                ):
+                    continue
                 geo_opt = True
+                cell_opt = mode == "vc-relax"
                 base = _pw_relax_base(wc)
                 cell_free = (
                     _node_mapping(base.pw.parameters)
                     .get("CELL", {})
                     .get("cell_dofree", "")
                 )
-                if cell_free != "":
-                    cell_opt = True
                 break
         return geo_opt, cell_opt, cell_free
 
@@ -1933,9 +1950,7 @@ def _qe_relax_properties(workchain, aiida_node_id=None, executable_ids=None):
     input_parameters = _node_mapping(base.pw.parameters)
     output_parameters = _node_mapping(workchain.outputs.output_parameters)
     dft_parameters = get_dft_parameters_qe(base, output_parameters)
-    calculation = str(
-        input_parameters.get("CONTROL", {}).get("calculation", "relax")
-    ).lower()
+    calculation = input_parameters["CONTROL"]["calculation"].strip().lower()
     properties = _simulation_properties(
         workchain,
         "Geometry optimization",
@@ -4640,6 +4655,10 @@ def PwRelaxWorkChain_export(
     property_overrides=None,
 ):
     workchain = orm.load_node(workchain_uuid)
+    if not _qe_relax_mode(workchain):
+        raise ValueError(
+            "QE geometry export requires relax or vc-relax with a final structure."
+        )
     if executable_ids is None:
         executable_ids = _ensure_executables(openbis_session, workchain)
     properties = _qe_relax_properties(
@@ -5391,8 +5410,10 @@ def export_ready(node):
 
 
 def is_exportable_process(node):
-    """ORCA registrations require their entry-point identity, not just a label."""
+    """Check whether the process represents an implemented scientific result."""
     label = getattr(node, "process_label", "")
+    if label == "PwRelaxWorkChain":
+        return _qe_relax_mode(node) is not None
     if label in orca_export.LABELS | model_export.LABELS | pythtb_export.LABELS:
         return result_adapter(node) is not None
     return label in workchain_exporters
@@ -5459,6 +5480,8 @@ def _result_property_definitions(workchain):
         return definitions
 
     if process_label == "PwRelaxWorkChain":
+        if not _qe_relax_mode(workchain):
+            return {}
         properties = _qe_relax_properties(workchain)
         return {
             "geometry_optimization": {
@@ -5624,6 +5647,8 @@ def _preview_definitions(workchain):
         return definitions
 
     if process_label == "PwRelaxWorkChain":
+        if not _qe_relax_mode(workchain):
+            return []
         return [
             (
                 "geometry_optimization",
