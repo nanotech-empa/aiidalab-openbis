@@ -8,7 +8,7 @@ from typing import Callable, Optional
 
 import ipyfilechooser
 import ipywidgets as ipw
-from pybis import AfsClient
+from src.afs_endpoint import create_afs_client
 from src import sync_registry
 
 
@@ -239,6 +239,9 @@ class SetupSyncWidget(ipw.VBox):
             )
 
     def _on_search(self, b):
+        self.current_owner = None
+        self.current_object_id = None
+        self.afs_dropdown.options = ["/"]
         query = self.object_input.value.strip()
         if not query:
             self.search_status.value = "<span style='color: red;'>Please enter an object code or identifier.</span>"
@@ -265,27 +268,24 @@ class SetupSyncWidget(ipw.VBox):
                 )
                 return
 
-            self.current_owner = str(
+            owner = str(
                 getattr(sample, "permId", getattr(sample, "code", query))
             )
             self.current_object_id = str(getattr(sample, "identifier", query))
 
             # Query AFS folders
-            afs_url = (
-                getattr(self.openbis_session, "url", "").rstrip("/") + "/afs-server"
-            )
-            token = getattr(self.openbis_session, "token", "")
-            afs_client = AfsClient(afs_url, token, verify=False)
-
             folders = ["/"]
             flist = []
             try:
-                flist = afs_client.list(self.current_owner, "/", recursively=True)
+                afs_client = create_afs_client(self.openbis_session)
+                with afs_client.session:
+                    flist = afs_client.list(owner, "/", recursively=True)
             except Exception as afs_err:
                 self.search_status.value = f"<span style='color: orange;'>Found object '{self.current_object_id}', but could not load AFS files: {afs_err}</span>"
                 return
 
             folders_set = set(["/"])
+            self.current_owner = owner
             for f in flist or []:
                 p = "/" + f.path.strip("/")
                 if getattr(f, "directory", False):
@@ -346,6 +346,7 @@ class SetupSyncWidget(ipw.VBox):
             "job_id": job_id,
             "owner": self.current_owner,
             "object_identifier": self.current_object_id or self.current_owner,
+            "eln_url": self.openbis_session.url,
             "afs_path": afs_path,
             "local_path": local_path,
             "poll_interval": interval,

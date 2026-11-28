@@ -160,6 +160,22 @@ From the home page (`0_home.ipynb`), open the **Experiments** tab and click **Fo
 This module establishes automated, continuous, one-way background synchronisation from the **openBIS Advanced File Server (AFS)** to local AiiDAlab storage. New files, modifications, and deletions on openBIS AFS are mirrored locally, while unchanged files are not re-downloaded.
 
 ### 4.1 Tab 1: Setup Synchronisation
+
+The selector and new workers use the selected ELN profile. The app first checks
+`AFS.endpoints` in `config/openbis_config.json` for that exact profile URL
+(omit its trailing slash). Otherwise it looks up the registered AFS download
+URL and then the public AS property `afs-server.url`. If neither is advertised,
+it uses the conventional same-origin `afs-server` path under the deployment
+prefix. A terminal `/openbis` identifies the AS context. The client appends
+`/api` when needed. Redirects are rejected.
+
+For a custom endpoint, set for example
+`"endpoints": {"https://eln.example.org/lab/openbis": "https://files.example.org/afs"}`
+inside `AFS`. A different host or port requires an explicit trusted HTTPS
+endpoint and certificate verification. Check the address with the deployment
+administrator. **Search & Browse AFS** lists the object's AFS files. SXM/DAT
+stored as DSS datasets do not populate this list.
+
 1. **1. Select openBIS Object:**
    - Enter the target Object, Instrument, Sample, or Experiment **Identifier** (e.g., `/DEFAULT/RAW_EXP/SAMPLE_1`) or **PermID** in the text box.
    - Click **Search & Browse AFS**.

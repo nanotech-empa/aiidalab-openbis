@@ -55,7 +55,7 @@ def test_log_uploader_restart_keeps_app_root_paths(tmp_path, monkeypatch, previo
     exec(compile(startup, "0_home.ipynb:log-uploader", "exec"), namespace)
 
     popen.assert_called_once_with(
-        [sys.executable, app_root / "src" / "upload_logs_to_afs.py"],
+        [sys.executable, "-m", "src.upload_logs_to_afs"],
         cwd=app_root,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

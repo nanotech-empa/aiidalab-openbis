@@ -7,15 +7,11 @@ try:
 except ImportError:
     psutil = None
 
-from pybis import AfsClient
-import utils
-
-CONFIG_FILENAME = "/home/jovyan/apps/aiidalab-openbis/config/config.json"
-CONFIG = utils.read_json(CONFIG_FILENAME)
-OPENBIS_SESSION, SESSION_DATA = utils.connect_openbis_aiida()
+from src import utils
+from src.afs_endpoint import create_afs_client
 
 OPENBIS_AFS_CONFIG = utils.read_json(
-    "/home/jovyan/apps/aiidalab-openbis/config/openbis_config.json"
+    utils.APP_ROOT / "config" / "openbis_config.json"
 )["AFS"]
 TARGET_SAMPLE_ID = OPENBIS_AFS_CONFIG.get("target_sample_id")
 UPLOAD_INTERVAL_SECONDS = OPENBIS_AFS_CONFIG.get(
@@ -95,29 +91,29 @@ def upload_log(openbis_session):
         return
 
     try:
-        afs_url = OPENBIS_SESSION.url + "/afs-server"
-        token = OPENBIS_SESSION.token
-        username = OPENBIS_SESSION._get_username()
+        username = openbis_session._get_username()
         with open(LOG_FILE_PATH, "rb") as log_file:
             log_file_text = log_file.read()
-            afs_client = AfsClient(afs_url, token)
-            afs_client.write(
-                TARGET_SAMPLE_ID,
-                f"{username}_aiidalab_openbis_interface.log",
-                offset=0,
-                limit=len(log_file_text),
-                data=log_file_text,
-            )
+            afs_client = create_afs_client(openbis_session, require_verified_tls=True)
+            with afs_client.session:
+                afs_client.write(
+                    TARGET_SAMPLE_ID,
+                    f"{username}_aiidalab_openbis_interface.log",
+                    offset=0,
+                    limit=len(log_file_text),
+                    data=log_file_text,
+                )
 
     except Exception as e:
-        logger.error("Error uploading log to AFS: %s", e)
+        logger.error("Error uploading log to AFS: %s", type(e).__name__)
 
 
 if __name__ == "__main__":
+    openbis_session, _ = utils.connect_openbis_aiida()
     last_ram_log_time = 0.0
     while True:
         last_ram_log_time = log_ram_usage_if_due(
             logger, last_ram_log_time, interval_seconds=RAM_LOG_INTERVAL_SECONDS
         )
-        upload_log(OPENBIS_SESSION)
+        upload_log(openbis_session)
         time.sleep(UPLOAD_INTERVAL_SECONDS)
