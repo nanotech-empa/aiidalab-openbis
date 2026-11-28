@@ -883,7 +883,7 @@ def _ensure_openbis_parent(openbis_object, parent):
         _openbis_reference(item)
         for item in (getattr(openbis_object, "parents", []) or [])
     }
-    if parent_id in current:
+    if parent_id in current or str(getattr(parent, "identifier", "")) in current:
         return
     openbis_object.add_parents(parent)
     utils.update_openbis_object(openbis_object)
@@ -5157,9 +5157,10 @@ def validate_existing_mep_parents(session, result, intended):
 
 def validate_pythtb_charge_parent(session, result, intended):
     expected = {_openbis_reference(model) for model in intended}
-    for reference in result.get_parents():
-        parent = reference if hasattr(reference, "permId") else session.get_object(reference)
-        if _openbis_type_code(parent) == "ATOMISTIC_MODEL" and _openbis_reference(parent) not in expected:
+    # get_parents() in pyBIS 7 also rewrites the object's pending parent list.
+    # Query separately because the publisher may add a missing link afterwards.
+    for parent in session.get_objects(type="ATOMISTIC_MODEL", withChildren=result.identifier):
+        if _openbis_reference(parent) not in expected:
             raise ValueError("The charge analysis already has a different atomistic model. Review its existing links.")
 
 

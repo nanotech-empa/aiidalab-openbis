@@ -62,7 +62,14 @@ def test_structure_parent_and_changed_model_boundary(aiida_profile_clean, monkey
 def test_existing_charge_parent_conflict_is_reported():
     old = SimpleNamespace(type="ATOMISTIC_MODEL", permId="old")
     new = SimpleNamespace(type="ATOMISTIC_MODEL", permId="new")
-    existing = SimpleNamespace(get_parents=lambda: [old])
-    au.validate_pythtb_charge_parent(None, existing, [old])
+    existing = SimpleNamespace(identifier="/TEST/CHARGE1")
+    session = SimpleNamespace(get_objects=lambda **kwargs: [old])
+    au.validate_pythtb_charge_parent(session, existing, [old])
     with pytest.raises(ValueError, match="different atomistic model"):
-        au.validate_pythtb_charge_parent(None, existing, [new])
+        au.validate_pythtb_charge_parent(session, existing, [new])
+
+
+def test_existing_parent_identifier_is_reused_without_resaving():
+    parent = SimpleNamespace(permId="permanent-model-id", identifier="/TEST/ATMO1")
+    result = SimpleNamespace(parents=[parent.identifier])
+    au._ensure_openbis_parent(result, parent)
