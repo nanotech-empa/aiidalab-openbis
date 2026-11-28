@@ -2688,7 +2688,7 @@ class ExportSimulationsWidget(ipw.VBox):
                     self._clear_resolution_controls()
                     exported_objects = aiida_utils.normalize_exported_objects(exported)
                     try:
-                        for exported_object in exported_objects:
+                        for exported_object in (exported_objects if atom_model_parents else ()):
                             first_atom_model = utils.find_first_atomistic_model(
                                 self.openbis_session,
                                 exported_object,

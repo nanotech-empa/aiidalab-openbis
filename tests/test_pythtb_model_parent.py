@@ -73,3 +73,13 @@ def test_existing_parent_identifier_is_reused_without_resaving():
     parent = SimpleNamespace(permId="permanent-model-id", identifier="/TEST/ATMO1")
     result = SimpleNamespace(parents=[parent.identifier])
     au._ensure_openbis_parent(result, parent)
+
+
+def test_optional_material_links_follow_persisted_models_only():
+    model = SimpleNamespace(type="ATOMISTIC_MODEL", identifier="/M/A", permId="a")
+    result = SimpleNamespace(type="BAND_STRUCTURE", identifier="/S/B", permId="b")
+    graph = {result.identifier: [], model.identifier: []}
+    session = SimpleNamespace(get_objects=lambda *, withChildren: graph[withChildren])
+    assert au.utils.find_first_atomistic_model(session, result, "ATOMISTIC_MODEL") is None
+    graph[result.identifier].append(model)
+    assert au.utils.find_first_atomistic_model(session, result, "ATOMISTIC_MODEL") is model
