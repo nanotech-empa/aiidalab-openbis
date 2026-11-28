@@ -1,34 +1,21 @@
 import logging
 import os
 import time
+from pathlib import Path
 
 try:
     import psutil
 except ImportError:
     psutil = None
 
-from src import utils
+if __name__ == "__main__":
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from src.afs_endpoint import create_afs_client
 
-OPENBIS_AFS_CONFIG = utils.read_json(
-    utils.APP_ROOT / "config" / "openbis_config.json"
-)["AFS"]
-TARGET_SAMPLE_ID = OPENBIS_AFS_CONFIG.get("target_sample_id")
-UPLOAD_INTERVAL_SECONDS = OPENBIS_AFS_CONFIG.get(
-    "upload_interval_seconds", 300
-)  # Upload every 5 minutes
-RAM_LOG_INTERVAL_SECONDS = 3600  # Log RAM usage every hour
-
-LOG_FILE_PATH = utils.LOG_FILE_PATH
-
-utils.LOG_DIR.mkdir(exist_ok=True)
 logger = logging.getLogger(__name__)
-logging.basicConfig(
-    filename=LOG_FILE_PATH,
-    encoding="utf-8",
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s",
-)
+RAM_LOG_INTERVAL_SECONDS = 3600
 
 
 def get_ram_usage_from_proc_meminfo():
@@ -86,34 +73,50 @@ def log_ram_usage_if_due(
     return last_logged_time
 
 
-def upload_log(openbis_session):
-    if not os.path.exists(LOG_FILE_PATH):
+def upload_log(openbis_session, log_path, target_sample_id):
+    if not os.path.exists(log_path):
         return
 
     try:
         username = openbis_session._get_username()
-        with open(LOG_FILE_PATH, "rb") as log_file:
-            log_file_text = log_file.read()
-            afs_client = create_afs_client(openbis_session, require_verified_tls=True)
-            with afs_client.session:
-                afs_client.write(
-                    TARGET_SAMPLE_ID,
-                    f"{username}_aiidalab_openbis_interface.log",
-                    offset=0,
-                    limit=len(log_file_text),
-                    data=log_file_text,
-                )
+        with open(log_path, "rb") as log_file:
+            content = log_file.read()
+        client = create_afs_client(openbis_session, require_verified_tls=True)
+        with client.session:
+            client.write(
+                target_sample_id, f"{username}_aiidalab_openbis_interface.log",
+                offset=0, limit=len(content), data=content,
+            )
 
     except Exception as e:
-        logger.error("Error uploading log to AFS: %s", type(e).__name__)
+        logger.error("Error uploading log to AFS: %s", e)
 
 
-if __name__ == "__main__":
-    openbis_session, _ = utils.connect_openbis_aiida()
+def main():
+    from src import utils
+
+    config = utils.read_openbis_config().get("AFS", {})
+    target = config.get("target_sample_id")
+    if not target:
+        return
+    utils.LOG_DIR.mkdir(exist_ok=True)
+    logging.basicConfig(
+        filename=utils.LOG_FILE_PATH,
+        encoding="utf-8",
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s",
+    )
+    session, _ = utils.connect_openbis_aiida()
+
     last_ram_log_time = 0.0
     while True:
         last_ram_log_time = log_ram_usage_if_due(
             logger, last_ram_log_time, interval_seconds=RAM_LOG_INTERVAL_SECONDS
         )
-        upload_log(openbis_session)
-        time.sleep(UPLOAD_INTERVAL_SECONDS)
+        if session is not None:
+            upload_log(session, utils.LOG_FILE_PATH, target)
+        time.sleep(config.get("upload_interval_seconds", 300))
+
+
+if __name__ == "__main__":
+    main()

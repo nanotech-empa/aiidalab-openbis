@@ -291,8 +291,7 @@ def render_preview(source_uuid, role, path):
     import matplotlib.pyplot as plt
 
     node = orm.load_node(source_uuid)
-    request, summary, arrays = _stored(node, with_arrays=True)
-    base = request.get("base_request", request)
+    _, summary, arrays = _stored(node, with_arrays=True)
     figure, ax = plt.subplots(figsize=(6, 4))
     try:
         if role in {"bands", "levels"}:

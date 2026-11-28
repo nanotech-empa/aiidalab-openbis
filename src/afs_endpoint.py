@@ -1,14 +1,12 @@
 """Resolve the public AFS endpoint for one authenticated openBIS instance."""
 
-import json
-from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import requests
 from pybis import AfsClient
 from pybis.utils import assign_jackson_ids
 
-_CONFIG = Path(__file__).resolve().parents[1] / "config" / "openbis_config.json"
+from aiida_openbis.configuration import read_openbis_config
 
 
 def _https_url(value):
@@ -109,7 +107,7 @@ def _reject_redirect(response, *args, **kwargs):
 
 def create_afs_client(session, *, require_verified_tls=False):
     profile = _https_url(session.url.rstrip("/"))
-    endpoints = json.loads(_CONFIG.read_text())["AFS"].get("endpoints", {})
+    endpoints = read_openbis_config().get("AFS", {}).get("endpoints", {})
     explicit = endpoints.get(profile.geturl())
     selected = _https_url(
         explicit if explicit is not None else _discover(session, profile)

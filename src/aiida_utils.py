@@ -27,7 +27,7 @@ from . import export_recovery as recovery
 from . import model_export, orca_export, pythtb_export
 from . import upload_diagnostics, utils
 
-OPENBIS_CONFIG = utils.read_json(utils.APP_ROOT / "config/openbis_config.json")
+OPENBIS_CONFIG = utils.read_openbis_config()
 OPENBIS_COLLECTIONS_PATHS = OPENBIS_CONFIG["Collections"]["Paths"]
 OPENBIS_OBJECT_TYPES = OPENBIS_CONFIG["OpenBIS Types"]
 OPENBIS_SIMULATION_TYPES = OPENBIS_CONFIG["Simulation Export Types"]
