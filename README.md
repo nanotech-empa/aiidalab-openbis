@@ -80,7 +80,7 @@ requests are not additional MIT licence conditions.
 ### openBIS configuration for installed Python clients
 
 A checkout reads its deployment model from `config/openbis_config.json`.
-A wheel includes the shared collection paths, object types and viewer routes.
+The wheel and source distribution include the shared collection paths, object types and viewer routes.
 Set `AIIDALAB_OPENBIS_CONFIG` to the path of a complete deployment configuration
 to override these defaults. The AFS log-upload destination belongs to the site
 configuration. Users select and authenticate their openBIS server in the ELN app.
