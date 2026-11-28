@@ -82,6 +82,21 @@ def inspect_result(session, workchain, role, obj, definitions, au=None):
         children = _linked_ids(session, obj, "children")
         model_type = au.OPENBIS_OBJECT_TYPES["Atomistic Model"]
         parent_structures, child_structures = _structures(workchain, role, au)
+        from . import pythtb_export
+
+        geometry = pythtb_export.request_geometry(workchain, role)
+        if geometry is not None:
+            parent_structures = []
+            model = au.pythtb_request_model(session, geometry)
+            report.add(key + "/request-model", label + ": effective geometry parent",
+                       model is not None and str(model.permId) in parents)
+            if model is not None:
+                if role == "charge":
+                    au.validate_pythtb_charge_parent(session, obj, [model])
+                report.add(key + "/request-model/data", "Atomistic model: structure data",
+                           au._has_structure_data(model))
+                report.add(key + "/request-model/preview", "Atomistic model: ELN preview",
+                           has_preview(model), blocking=False)
         for direction, structures in (
             ("parents", parent_structures),
             ("children", child_structures),

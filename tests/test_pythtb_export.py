@@ -20,7 +20,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def make_job(*, periodic=False, hubbard=False, parent=None, source=None, converged=True, operation="orbital"):
+def make_job(*, periodic=False, hubbard=False, parent=None, source=None, converged=True, operation="orbital", file_input=False):
     """Synthetic stored outputs for adapter tests; does not execute scientific code."""
     if source is None:
         source = orm.StructureData(ase=Atoms('C2', positions=[[0, 0, 0], [1.42, 0, 0]],
@@ -45,7 +45,12 @@ def make_job(*, periodic=False, hubbard=False, parent=None, source=None, converg
         if hubbard:
             arrays.update(energies_up=arrays['band_energies'].copy(),energies_down=arrays['band_energies'].copy(),
                           mf_n_up=np.array([.5,.5]),mf_n_dn=np.array([.5,.5]))
-        inputs={'request':orm.Dict(dict=request).store(),'source_structure':source,'code':code}
+        if file_input:
+            del request["source_structure_uuid"]
+            summary["request_sha256"] = digest(request)
+        inputs={'request':orm.Dict(dict=request).store(),'code':code}
+        if not file_input:
+            inputs['source_structure'] = source
     else:
         base=parent.inputs.request.get_dict()
         request={'protocol':pythtb_export.PROTOCOL,'engine_sha256':'e'*64,'operation':operation,

@@ -4100,6 +4100,14 @@ model geometry/PBC is recorded separately from the original StructureData input;
 no new geometry node or retroactive link is invented during export. No scientific
 solver, remote/stash fetch, schema migration or server publication runs on prepare.
 
+Native bands and MFH charge analyses share the atomistic model of the effective
+worker input. When an original StructureData matches, its UUID identifies the
+model. For an uploaded geometry or changed periodicity, the model stores the
+exact geometry as ASE JSON and identifies the input Dict UUID in its comments.
+The original single-root archive contains that Dict and its link to the CalcJob.
+The model's StructureData UUID field stays empty for this file-backed case.
+Re-export reuses the archive and model and repairs missing result-to-model links.
+
 `BAND_GAP_EV` is optional: sampled bands do not necessarily establish a global
 gap, and absence is not zero. Neutral PythTB charge refers to its half-filled
 pi-electron model. One-electron levels and the mean-field energy proxy are not

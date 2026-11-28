@@ -920,7 +920,7 @@ def structure_to_atomistic_model(openbis_session, structure_uuid, uuids):
         atomistic_model = atom_models_obis[0]
         for linked_molecule in molecules:
             _ensure_openbis_parent(atomistic_model, linked_molecule)
-        _ensure_structure_datasets(openbis_session, atomistic_model, structure)
+        _ensure_structure_datasets(openbis_session, atomistic_model, ase_geo)
         return atomistic_model
 
     if source_atomistic_model is not None:
@@ -941,7 +941,7 @@ def structure_to_atomistic_model(openbis_session, structure_uuid, uuids):
             for linked_molecule in molecules:
                 _ensure_openbis_parent(source_atomistic_model, linked_molecule)
             _ensure_structure_datasets(
-                openbis_session, source_atomistic_model, structure
+                openbis_session, source_atomistic_model, ase_geo
             )
             return source_atomistic_model
         # The imported geometry was edited: preserve the source object and create a
@@ -973,7 +973,7 @@ def structure_to_atomistic_model(openbis_session, structure_uuid, uuids):
         **create_kwargs,
     )
 
-    _ensure_structure_datasets(openbis_session, obobject, structure)
+    _ensure_structure_datasets(openbis_session, obobject, ase_geo)
     return obobject
 
 
@@ -985,12 +985,12 @@ def _has_structure_data(atomistic_model):
     )
 
 
-def _ensure_structure_datasets(openbis_session, atomistic_model, structure):
+def _ensure_structure_datasets(openbis_session, atomistic_model, atoms):
     """Complete structure attachments without replacing an existing representation."""
     _upload_preview_content(
         openbis_session,
         atomistic_model,
-        lambda path: _render_structure_preview(structure, path),
+        lambda path: geo_to_png(atoms, path),
         "ase_geo",
     )
 
@@ -1001,7 +1001,7 @@ def _ensure_structure_datasets(openbis_session, atomistic_model, structure):
             path = Path(dirname) / "structure_json.json"
             # ASE encode already returns JSON; serializing it again produces a
             # JSON string that the structure importer cannot read as an Atoms.
-            path.write_text(encode(structure.get_ase()), encoding="utf-8")
+            path.write_text(encode(atoms), encoding="utf-8")
             utils.create_openbis_dataset(
                 openbis_session, type="RAW_DATA", sample=atomistic_model, files=[path]
             )
@@ -1009,6 +1009,33 @@ def _ensure_structure_datasets(openbis_session, atomistic_model, structure):
     recovery.ensure_upload(
         lambda: _has_structure_data(atomistic_model), upload_structure
     )
+
+
+def pythtb_request_model(session, geometry, *, publish=False):
+    """Resolve the exact archived geometry even when the model came from an uploaded file."""
+    request, atoms = geometry
+    marker = _aiida_uuid_comment("PythTB geometry request", request.uuid)
+    model_type = OPENBIS_OBJECT_TYPES["Atomistic Model"]
+    collection = OPENBIS_COLLECTIONS_PATHS["Atomistic Model"]
+    matches = [
+        obj for obj in _objects_by_property(session, model_type, "COMMENTS", f"*{marker}*", collection)
+        if marker in (_openbis_property(obj, "comments") or "").splitlines()
+    ]
+    if len(matches) > 1:
+        raise recovery.ExportVerificationError(f"Multiple atomistic models match PythTB request {request.uuid}.")
+    model = next(iter(matches), None)
+    if publish:
+        if model is None:
+            model = utils.create_openbis_object(
+                session, type=model_type, collection=collection,
+                props=dict(name=atoms.get_chemical_formula(), comments=marker,
+                           description="Effective model geometry from the atoms field of the archived PythTB request.",
+                           cell=json.dumps({"cell": atoms.cell.tolist()}),
+                           volume=float(atoms.cell.volume), dimensionality=int(sum(atoms.pbc)),
+                           periodic_boundary_conditions=atoms.pbc.tolist()),
+            )
+        _ensure_structure_datasets(session, model, atoms)
+    return model
 
 
 def create_obis_object(obtype=None, parameters=None):
@@ -4313,6 +4340,8 @@ def _create_simulation_object(
     if existing is not None:
         if object_type == OPENBIS_SIMULATION_TYPES["Minimum Energy Path"]:
             validate_existing_mep_parents(openbis_session, existing, parents)
+        if result_role == "charge" and object_type == "CHARGE_ANALYSIS":
+            validate_pythtb_charge_parent(openbis_session, existing, parents)
         for parent in parents:
             _ensure_openbis_parent(existing, parent)
         # Only repair absent references, not previously reviewed properties.
@@ -5126,6 +5155,14 @@ def validate_existing_mep_parents(session, result, intended):
             )
 
 
+def validate_pythtb_charge_parent(session, result, intended):
+    expected = {_openbis_reference(model) for model in intended}
+    for reference in result.get_parents():
+        parent = reference if hasattr(reference, "permId") else session.get_object(reference)
+        if _openbis_type_code(parent) == "ATOMISTIC_MODEL" and _openbis_reference(parent) not in expected:
+            raise ValueError("The charge analysis already has a different atomistic model. Review its existing links.")
+
+
 def _preceding_mep_objects(openbis_session, experiment_id, workchain):
     """Resolve one immediate scientific predecessor, before looking up ELN records."""
     restart = _input_value(workchain, "restart_from")
@@ -5284,10 +5321,14 @@ def OrcaWorkChain_export(
             properties, property_overrides, node, role
         )
         parent_ids, child_ids = adapter.structures(node, role)
-        parents = [
-            structure_to_atomistic_model(openbis_session, uid, uuids)
-            for uid in parent_ids
-        ]
+        geometry = pythtb_export.request_geometry(node, role)
+        if geometry is not None:
+            parents = [pythtb_request_model(openbis_session, geometry, publish=True)]
+        else:
+            parents = [
+                structure_to_atomistic_model(openbis_session, uid, uuids)
+                for uid in parent_ids
+            ]
         result = _create_simulation_object(
             openbis_session,
             experiment_id,
