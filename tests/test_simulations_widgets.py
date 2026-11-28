@@ -3012,3 +3012,21 @@ def test_selected_stm_map_and_upload_use_same_visible_and_exported_image(
     preview_details._clear_preview_suggestions()
     assert picker._archive is None and picker._on_use is None
     assert not entry["uploader"]._trait_notifiers.get("value", {}).get("change", [])
+
+
+@pytest.mark.parametrize(
+    ("process_type", "result_type", "expected"),
+    [
+        ("aiida.workflows:empa_orca.geometry", "GEOMETRY_OPTIMISATION", True),
+        ("aiida.workflows:other.geometry", "GEOMETRY_OPTIMISATION", False),
+        ("aiida.workflows:empa_orca.geometry", "BAND_STRUCTURE", False),
+    ],
+)
+def test_orca_geometry_viewer_requires_matching_process_and_result(
+    simulations_widgets, process_type, result_type, expected
+):
+    workflow = SimpleNamespace(process_label="GeometryWorkChain", process_type=process_type, pk=41, uuid="root")
+    message = simulations_widgets.ImportSimulationsWidget._import_success_message(
+        [_simulation("Result", "sim-1", result_type)], workflow
+    )
+    assert ("/apps/apps/orca/search.ipynb?pk=41" in message) is expected

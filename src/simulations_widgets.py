@@ -963,7 +963,10 @@ class ImportSimulationsWidget(ipw.VBox):
         viewer = WORKCHAIN_VIEWERS.get(workchain.process_label)
         if viewer:
             return viewer
-        result_viewers = WORKCHAIN_RESULT_VIEWERS.get(workchain.process_label, {})
+        result_viewers = WORKCHAIN_RESULT_VIEWERS.get(
+            getattr(workchain, "process_type", None),
+            WORKCHAIN_RESULT_VIEWERS.get(workchain.process_label, {}),
+        )
         for simulation in simulations:
             type_code = ImportSimulationsWidget._simulation_type_code(simulation)
             viewer = result_viewers.get(type_code)
