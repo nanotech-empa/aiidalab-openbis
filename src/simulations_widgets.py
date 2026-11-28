@@ -3369,6 +3369,7 @@ class SimulationDetailsWidget(ipw.VBox):
         self.existing_exports_warning.value = ""
         self.existing_exports_confirmation.value = False
         self.existing_exports_confirmation.layout.display = "none"
+        self._requires_duplicate_confirmation = True
         selected_simulation = self.simulations_dropdown.value
         if selected_simulation == "-1":
             self.preview_suggestions_status.value = ""
@@ -3501,13 +3502,19 @@ class SimulationDetailsWidget(ipw.VBox):
                 )
                 links.append(f"<li>{linked} — {collection}</li>")
             allow_duplicate = getattr(self, "allow_duplicate_existing", True)
-            message = (
-                "Continue only if you intentionally want another SIMULATION object. "
-                "The new simulation will reference the same AIIDA_NODE archive; "
-                "the archive itself is not duplicated."
-                if allow_duplicate
-                else "The microscopy export reuses existing simulation records."
+            self._requires_duplicate_confirmation = any(
+                item.get("accessible_existing") and not item.get("existing")
+                for item in suggestions
             )
+            if not allow_duplicate:
+                message = "The microscopy export reuses existing simulation records."
+            elif self._requires_duplicate_confirmation:
+                message = "Confirm below to create another simulation using the existing archive."
+            else:
+                message = (
+                    "Export reuses results in the selected experiment and completes missing links or files. "
+                    "Select the checkbox only to create another simulation."
+                )
             self.existing_exports_warning.value = (
                 "<p style='color:#8a6d3b'><b>This workflow already has simulation "
                 "results in openBIS.</b> "
@@ -3539,6 +3546,7 @@ class SimulationDetailsWidget(ipw.VBox):
     def existing_export_confirmed(self):
         return (
             self.existing_exports_confirmation.layout.display == "none"
+            or not getattr(self, "_requires_duplicate_confirmation", True)
             or self.existing_exports_confirmation.value
         )
 

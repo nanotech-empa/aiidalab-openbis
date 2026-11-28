@@ -2198,6 +2198,9 @@ def test_existing_result_is_shown_as_status_without_editor(
     assert "already has simulation results" in widget.existing_exports_warning.value
     assert widget.existing_exports_confirmation.layout.display == ""
     assert widget.existing_exports_confirmation.value is False
+    assert simulations_widgets.SimulationDetailsWidget.existing_export_confirmed(widget)
+    assert not simulations_widgets.SimulationDetailsWidget.duplicate_existing_requested(widget)
+    assert "completes missing links" in widget.existing_exports_warning.value
 
 
 def test_target_experiment_refreshes_checked_simulation(simulations_widgets):
