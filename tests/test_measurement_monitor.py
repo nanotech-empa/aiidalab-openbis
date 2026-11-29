@@ -803,8 +803,11 @@ def test_monitor_folder_invokes_heartbeat_callback_and_stops_on_interrupt(tmp_pa
     assert len(beats) >= 2
 
 
-def test_dismiss_watchdog_entry_matches_only_session_id_when_folder_shared(tmp_path):
+def test_dismiss_watchdog_entry_matches_only_session_id_when_folder_shared(tmp_path, monkeypatch):
     from src import measurement_monitor
+
+    # Fixture PIDs can belong to unrelated processes on a shared CI runner.
+    monkeypatch.setattr(measurement_monitor, "is_pid_running", lambda pid: pid == os.getpid())
 
     registry = tmp_path / "active_watchdogs.json"
     shared_a = str(tmp_path / "shared_a")
