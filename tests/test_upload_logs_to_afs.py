@@ -2,6 +2,25 @@ from unittest.mock import MagicMock, mock_open, patch
 from src import upload_logs_to_afs
 
 
+def test_log_write_uses_selected_sessions_afs(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    session = Mock()
+    session._get_username.return_value = "test-person"
+    path = tmp_path / "example.log"
+    path.write_bytes(b"fixture")
+    create = MagicMock()
+    monkeypatch.setattr(upload_logs_to_afs, "create_afs_client", create)
+    monkeypatch.setattr(upload_logs_to_afs, "LOG_FILE_PATH", path)
+    monkeypatch.setattr(upload_logs_to_afs, "TARGET_SAMPLE_ID", "fixture-owner")
+    upload_logs_to_afs.upload_log(session)
+    create.assert_called_once_with(session, require_verified_tls=True)
+    create.return_value.write.assert_called_once_with(
+        "fixture-owner", "test-person_aiidalab_openbis_interface.log",
+        offset=0, limit=7, data=b"fixture",
+    )
+
+
 def test_get_ram_usage_str_with_psutil():
     mock_vm = MagicMock()
     # 8 GB used out of 16 GB total = 50.0%

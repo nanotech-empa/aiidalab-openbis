@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from pybis import AfsClient
+from src.afs_endpoint import create_afs_client
 from src import sync_registry, utils
 
 logger = logging.getLogger(__name__)
@@ -263,7 +264,7 @@ def run_worker(config: dict, registry_path: Optional[Path] = None) -> None:
     signal.signal(signal.SIGTERM, signal_handler)
     signal.signal(signal.SIGINT, signal_handler)
 
-    openbis_session, _ = utils.connect_openbis_aiida()
+    openbis_session, _ = utils.connect_openbis_aiida(config.get("eln_url"))
     if not openbis_session:
         logger.error("Could not establish openBIS session. Worker exiting.")
         sync_registry.update_job(
@@ -273,8 +274,13 @@ def run_worker(config: dict, registry_path: Optional[Path] = None) -> None:
         )
         return
 
-    afs_url = openbis_session.url.rstrip("/") + "/afs-server"
-    afs_client = AfsClient(afs_url, openbis_session.token, verify=False)
+    try:
+        afs_client = create_afs_client(openbis_session)
+    except (ValueError, OSError) as error:
+        logger.error("Cannot resolve AFS endpoint: %s", type(error).__name__)
+        sync_registry.update_job(job_id, {"status": "STOPPED", "current_action": "AFS endpoint unavailable"},
+                                 registry_path or sync_registry.DEFAULT_REGISTRY_PATH)
+        return
 
     logger.info("Starting sync loop for job %s (interval: %ds)", job_id, interval)
 

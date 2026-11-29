@@ -484,7 +484,7 @@ def test_setup_sync_widget_extracts_nested_folders(tmp_path, monkeypatch):
     mock_afs = MagicMock()
     mock_afs.list.return_value = [f1, f2]
     monkeypatch.setattr(
-        synchronisation_widgets, "AfsClient", lambda *args, **kwargs: mock_afs
+        synchronisation_widgets, "create_afs_client", lambda session: mock_afs
     )
 
     widget = synchronisation_widgets.SetupSyncWidget(
