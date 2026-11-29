@@ -186,8 +186,10 @@ def test_sync_watchdog_liveness_transitions_dead_running_to_exited_and_reaps_zom
         proc.wait(timeout=5)
 
 
-def test_upsert_mark_stopped_and_dismiss_registry_lifecycle(tmp_path):
+def test_upsert_mark_stopped_and_dismiss_registry_lifecycle(tmp_path, monkeypatch):
     from src import measurement_monitor
+
+    monkeypatch.setattr(measurement_monitor, "is_pid_running", lambda pid: pid in (1001, 1002))
 
     registry = tmp_path / "active_watchdogs.json"
     entry1 = measurement_monitor.upsert_running_watchdog(
