@@ -37,5 +37,7 @@ jobs:
               defaults = json.load(archive.extractfile(model))
           assert "AFS" not in defaults and defaults == read_openbis_config()
           PYCODE
+      - name: Provide the standard AiiDAlab home for file chooser tests
+        run: sudo install -d -m 0755 /home/jovyan
       - name: Run offline tests
         run: python -m pytest -q -rs --disable-socket --allow-unix-socket tests
