@@ -3,7 +3,7 @@ from . import openbis_utils
 from pydantic import BaseModel, Field, model_validator
 from typing import List, Dict, Optional
 from datetime import datetime
-from pathlib import Path
+from aiida_openbis.configuration import read_openbis_config
 from enum import Enum
 import subprocess
 import shutil
@@ -13,7 +13,6 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_openai import OpenAIEmbeddings
 
 # from langchain_anthropic import AnthropicEmbeddings
-import json
 from langchain_chroma import Chroma
 import os
 
@@ -134,14 +133,7 @@ class TimestampInterval(BaseModel):
 
 
 # Functions
-def read_json(filename: str) -> dict:
-    with open(filename, "r") as file:
-        return json.load(file)
-
-
-OPENBIS_CONFIG = read_json(
-    Path(__file__).resolve().parents[1] / "config" / "openbis_config.json"
-)
+OPENBIS_CONFIG = read_openbis_config()
 PRODUCT_MOLECULE_COLLECTION = OPENBIS_CONFIG["Collections"]["Paths"]["Product Molecule"]
 
 

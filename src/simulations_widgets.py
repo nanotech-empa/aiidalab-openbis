@@ -35,7 +35,7 @@ from .widget_lifecycle import close_owned_widgets
 
 logger = logging.getLogger(__name__)
 
-OPENBIS_CONFIG = utils.read_json(utils.APP_ROOT / "config/openbis_config.json")
+OPENBIS_CONFIG = utils.read_openbis_config()
 MATERIALS_CONCEPTS_TYPES = OPENBIS_CONFIG["OpenBIS Materials Concepts Types"]
 SIMULATION_TYPES = OPENBIS_CONFIG["Simulations"]["Types"]
 SIMULATION_EXPORT_TYPES = OPENBIS_CONFIG["Simulation Export Types"]

@@ -11,9 +11,7 @@ def test_log_write_uses_selected_sessions_afs(tmp_path, monkeypatch):
     path.write_bytes(b"fixture")
     create = MagicMock()
     monkeypatch.setattr(upload_logs_to_afs, "create_afs_client", create)
-    monkeypatch.setattr(upload_logs_to_afs, "LOG_FILE_PATH", path)
-    monkeypatch.setattr(upload_logs_to_afs, "TARGET_SAMPLE_ID", "fixture-owner")
-    upload_logs_to_afs.upload_log(session)
+    upload_logs_to_afs.upload_log(session, path, "fixture-owner")
     create.assert_called_once_with(session, require_verified_tls=True)
     create.return_value.write.assert_called_once_with(
         "fixture-owner", "test-person_aiidalab_openbis_interface.log",
@@ -98,3 +96,57 @@ def test_log_ram_usage_if_due():
     assert later_time == 4601.0
     mock_logger.info.assert_called_once()
     assert "RAM usage:" in mock_logger.info.call_args[0][0]
+
+
+def test_upload_log_uses_supplied_session_and_log_bytes(tmp_path):
+    from types import SimpleNamespace
+
+    path = tmp_path / "app.log"
+    path.write_bytes(b"fixture log")
+    session = SimpleNamespace(
+        url="https://example.invalid",
+        token="test-only",
+        _get_username=lambda: "test-user",
+    )
+    with patch.object(upload_logs_to_afs, "create_afs_client") as client:
+        upload_logs_to_afs.upload_log(session, path, "fixture-target")
+    client.assert_called_once_with(session, require_verified_tls=True)
+    client.return_value.write.assert_called_once_with(
+        "fixture-target",
+        "test-user_aiidalab_openbis_interface.log",
+        offset=0,
+        limit=11,
+        data=b"fixture log",
+    )
+
+
+def test_main_without_afs_target_does_not_connect(monkeypatch):
+    from src import utils
+
+    monkeypatch.setattr(utils, "read_openbis_config", lambda: {})
+    connect = MagicMock()
+    monkeypatch.setattr(utils, "connect_openbis_aiida", connect)
+    upload_logs_to_afs.main()
+    connect.assert_not_called()
+
+
+def test_home_worker_entry_point_from_unrelated_directory(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from src import utils
+
+    config = tmp_path / "deployment.json"
+    config.write_text("{}")
+    worker = Path(upload_logs_to_afs.__file__).resolve()
+    assert worker == utils.APP_ROOT / "src" / "upload_logs_to_afs.py"
+    subprocess.run(
+        [sys.executable, str(worker)],
+        cwd=tmp_path,
+        env={**os.environ, "AIIDALAB_OPENBIS_CONFIG": str(config)},
+        check=True,
+        timeout=30,
+    )
+    assert not (tmp_path / "logs").exists()

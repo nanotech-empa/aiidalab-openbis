@@ -1,0 +1,43 @@
+name: Modern openBIS app tests
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      AIIDA_PATH: ${{ github.workspace }}/.test-aiida
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install app and test dependencies
+        run: |
+          python -m pip install 'aiida-core==2.9.4' . build pytest pytest-socket psutil watchdog beautifulsoup4 bqplot
+      - name: Exercise the installed resource outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -I -c 'from aiida_openbis.configuration import read_openbis_config; assert read_openbis_config()["Collections"]["Paths"]["Product Molecule"]'
+      - name: Check shared defaults in the source distribution
+        run: |
+          python -m build --sdist --outdir "$RUNNER_TEMP/openbis-dist"
+          cd "$RUNNER_TEMP/openbis-dist"
+          python -I - <<'PYCODE'
+          import json
+          import tarfile
+          from pathlib import Path
+          from aiida_openbis.configuration import read_openbis_config
+          with tarfile.open(next(Path.cwd().glob("*.tar.gz"))) as archive:
+              model, = [m for m in archive.getmembers() if m.name.endswith("/config/openbis_config.json")]
+              defaults = json.load(archive.extractfile(model))
+          assert "AFS" not in defaults and defaults == read_openbis_config()
+          PYCODE
+      - name: Provide the standard AiiDAlab home for file chooser tests
+        run: sudo install -d -m 0755 /home/jovyan
+      - name: Run offline tests
+        run: python -m pytest -q -rs --disable-socket --allow-unix-socket tests

@@ -161,6 +161,7 @@ def test_relationship_cycles_branching_truncation_and_new_simulation_types():
 
 
 def test_domain_registry_uses_shared_redacted_read_boundary(monkeypatch):
+    pytest.importorskip("aiidalab_ai_assistant", reason="Optional assistant integration")
     from aiidalab_ai_assistant import openbis as bridge
     from aiidalab_ai_assistant.tools import ToolRegistry
 
@@ -236,3 +237,18 @@ def test_spm_search_uses_stored_mode_and_materials_from_the_same_model():
     assert not search_spm_simulations(client, records, mode="STM", name="Scan 2")[
         "items"
     ]
+
+
+def test_product_molecule_uses_explicit_deployment_config(monkeypatch, tmp_path):
+    import json
+
+    collection = "/TEST/PROJECT/PRODUCTS"
+    config = tmp_path / "custom.json"
+    config.write_text(
+        json.dumps({"Collections": {"Paths": {"Product Molecule": collection}}})
+    )
+    monkeypatch.setenv("AIIDALAB_OPENBIS_CONFIG", str(config))
+    client = Client([row("product", "MOLECULE", experiment=collection)])
+    found = search_materials(client, records, kind="product_molecule")
+    assert [item["permId"] for item in found["items"]] == ["product"]
+    assert client.calls[0]["collection"] == collection

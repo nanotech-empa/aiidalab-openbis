@@ -14,6 +14,8 @@ import yaml
 from IPython.display import Javascript, display
 from pybis import Openbis
 
+from aiida_openbis.configuration import read_openbis_config
+
 from . import upload_diagnostics
 
 
@@ -298,9 +300,7 @@ def connect_openbis_aiida(eln_url=None):
         try:
             from .chemical_index_worker import prepare_index_in_background
 
-            paths = read_json(APP_ROOT / "config/openbis_config.json")["Collections"][
-                "Paths"
-            ]
+            paths = read_openbis_config()["Collections"]["Paths"]
             collections = [
                 paths[key]
                 for key in ("Precursor Molecule", "Product Molecule")

@@ -66,13 +66,6 @@ def _elements(root, name):
     return [element for element in root.iter() if _local_name(element.tag) == name]
 
 
-def _xy(value: str) -> tuple[float, float]:
-    parts = str(value).replace(",", " ").split()
-    if len(parts) < 2:
-        raise PeriodicStructureError(f"Invalid CDXML coordinate: {value!r}")
-    return float(parts[0]), float(parts[1])
-
-
 def _rdkit_bond_type(order: float | str):
     if order == "dative":
         return Chem.BondType.DATIVE

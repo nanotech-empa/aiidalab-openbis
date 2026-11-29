@@ -27,16 +27,13 @@ OPENBIS_OBJECT_TYPES, OPENBIS_OBJECT_CODES = (
 INSTRUMENT_TYPES = INTERFACE_CONFIG_INFO["instruments_types"]
 COMPONENTS_TYPES = INTERFACE_CONFIG_INFO["components_types"]
 MATERIALS_TYPES = INTERFACE_CONFIG_INFO["slabs_types"]
-OPENBIS_COLLECTIONS_PATHS = utils.read_json("config/openbis_config.json")[
-    "Collections"
-]["Paths"]
+OPENBIS_CONFIG = utils.read_openbis_config()
+OPENBIS_COLLECTIONS_PATHS = OPENBIS_CONFIG["Collections"]["Paths"]
 INSTRUMENTS_COMPONENTS = {}
 INSTRUMENTS_ACTIONS = {}
 LAB_ROOMS = []
 
-OPENBIS_PROJECTS_PATHS = utils.read_json("config/openbis_config.json")["Projects"][
-    "Paths"
-]
+OPENBIS_PROJECTS_PATHS = OPENBIS_CONFIG["Projects"]["Paths"]
 processes_project = OPENBIS_PROJECTS_PATHS.get("Process")
 
 utils.LOG_DIR.mkdir(exist_ok=True)
@@ -943,51 +940,7 @@ class RegisterPreparationWidget(ipw.VBox):
             )
 
     def save_new_experiment(self, b):
-        project_identifier = self.select_project_widget.project_dropdown.value
-        new_experiment_name = (
-            self.select_experiment_widget.new_exp_name_textbox.value.strip()
-        )
-        new_experiment_description = (
-            self.select_experiment_widget.new_exp_description_textbox.value.strip()
-        )
-
-        if project_identifier == "-1":
-            display(Javascript(data="alert('Select a project.')"))
-            return
-        if not new_experiment_name:
-            display(Javascript(data="alert('Experiment name cannot be empty.')"))
-            return
-
-        try:
-            new_experiment = utils.create_openbis_collection(
-                self.openbis_session,
-                type="EXPERIMENT",
-                project=project_identifier,
-                props={
-                    "name": new_experiment_name,
-                    "description": new_experiment_description,
-                    "default_collection_view": "IMAGING_GALLERY_VIEW",
-                },
-            )
-            self.select_experiment_widget.hide_create_panel()
-            project_identifier = self.select_project_widget.project_dropdown.value
-            self.select_experiment_widget.load_experiments(
-                project_identifier
-            )  # Reload the main DataFrame
-            self.select_experiment_widget.experiment_dropdown.value = (
-                new_experiment.permId
-            )
-            display(Javascript(data="alert('Experiment successfully created!')"))
-
-        except ValueError:
-            display(
-                Javascript(data="alert('Error! Check if experiment already exists.')")
-            )
-        finally:
-            self.select_project_widget.project_dropdown.disabled = False
-            self.select_project_widget.filter_my_projects_cb.disabled = False
-            self.select_project_widget.sort_date_cb.disabled = False
-            self.select_project_widget.sort_name_cb.disabled = False
+        self.select_experiment_widget.save_for_project(self.select_project_widget)
 
     def cancel_new_experiment(self, b):
         self.select_experiment_widget.hide_create_panel()

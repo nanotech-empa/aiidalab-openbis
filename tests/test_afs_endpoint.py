@@ -13,7 +13,7 @@ from src import afs_endpoint as afs
 def deployment(monkeypatch, tmp_path):
     config = tmp_path / "openbis_config.json"
     config.write_text('{"AFS": {}}')
-    monkeypatch.setattr(afs, "_CONFIG", config)
+    monkeypatch.setenv("AIIDALAB_OPENBIS_CONFIG", str(config))
     session = SimpleNamespace(
         url="https://eln.example/tenant/openbis/",
         token="test-only",

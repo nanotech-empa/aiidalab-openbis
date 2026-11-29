@@ -1,6 +1,7 @@
 import asyncio
 import html
 import io
+import logging
 import os
 import shutil
 import weakref
@@ -21,7 +22,7 @@ OPENBIS_OBJECT_TYPES, _ = (
 MATERIALS_CONCEPTS_TYPES = INTERFACE_CONFIG_INFO["slabs_concepts_types"]
 INSTRUMENTS_TYPES = INTERFACE_CONFIG_INFO["instruments_types"]
 
-OPENBIS_CONFIG = utils.read_json(utils.APP_ROOT / "config/openbis_config.json")
+OPENBIS_CONFIG = utils.read_openbis_config()
 SIMULATION_TYPES = OPENBIS_CONFIG["Simulations"]["Types"]
 OPENBIS_COLLECTIONS_PATHS = OPENBIS_CONFIG["Collections"]["Paths"]
 OPENBIS_PROJECTS_PATHS = OPENBIS_CONFIG["Projects"]["Paths"]
@@ -1481,6 +1482,54 @@ class SelectExperimentWidget(ipw.VBox):
     # ==========================================
     def show_create_panel(self):
         self.create_new_experiment_widgets.children = self.create_panel_content
+
+    def save_for_project(self, project_widget):
+        project_identifier = project_widget.project_dropdown.value
+        new_experiment_name = self.new_exp_name_textbox.value.strip()
+        new_experiment_description = self.new_exp_description_textbox.value.strip()
+
+        if project_identifier == "-1":
+            display(Javascript(data="alert('Select a project.')"))
+            return
+        if not new_experiment_name:
+            display(Javascript(data="alert('Experiment name cannot be empty.')"))
+            return
+
+        try:
+            new_experiment = utils.create_openbis_collection(
+                self.openbis_session,
+                type="EXPERIMENT",
+                project=project_identifier,
+                props={
+                    "name": new_experiment_name,
+                    "description": new_experiment_description,
+                    "default_collection_view": "IMAGING_GALLERY_VIEW",
+                },
+            )
+            self.hide_create_panel()
+            project_identifier = project_widget.project_dropdown.value
+            self.load_experiments(project_identifier)  # Reload the main DataFrame
+            self.experiment_dropdown.value = new_experiment.permId
+            display(Javascript(data="alert('Experiment successfully created!')"))
+
+        except ValueError:
+            display(
+                Javascript(data="alert('Error! Check if experiment already exists.')")
+            )
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "Experiment creation or readback failed"
+            )
+            display(
+                Javascript(
+                    data="alert('Could not confirm experiment creation. Check the project before retrying.')"
+                )
+            )
+        finally:
+            project_widget.project_dropdown.disabled = False
+            project_widget.filter_my_projects_cb.disabled = False
+            project_widget.sort_date_cb.disabled = False
+            project_widget.sort_name_cb.disabled = False
 
     def hide_create_panel(self):
         self.create_new_experiment_widgets.children = []

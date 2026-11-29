@@ -1,8 +1,6 @@
 from types import SimpleNamespace
 
 import pytest
-from aiidalab_ai_assistant import openbis as bridge
-from aiidalab_ai_assistant.tools import ToolRegistry
 
 from aiida_openbis.assistant_actions import register_actions
 
@@ -91,6 +89,9 @@ class Server:
 
 @pytest.fixture
 def demo(monkeypatch):
+    pytest.importorskip("aiidalab_ai_assistant", reason="Optional assistant integration")
+    from aiidalab_ai_assistant import openbis as bridge
+    from aiidalab_ai_assistant.tools import ToolRegistry
     server = Server()
     registry = ToolRegistry()
     monkeypatch.setattr(bridge, "connect", lambda **kw: server)

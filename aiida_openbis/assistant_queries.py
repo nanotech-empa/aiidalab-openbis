@@ -4,9 +4,9 @@ No LangChain, embeddings, global client, credential loading or import/upload.
 The caller supplies a read-only client and plain bulk-record conversion.
 """
 
-import json
 import re
-from pathlib import Path
+
+from .configuration import read_openbis_config
 
 MATERIALS = {
     "molecule": (
@@ -115,9 +115,7 @@ def search_materials(
         "raw_response": True,
     }
     if kind == "product_molecule":
-        config = json.loads(
-            (Path(__file__).parents[1] / "config/openbis_config.json").read_text()
-        )
+        config = read_openbis_config()
         kwargs["collection"] = config["Collections"]["Paths"]["Product Molecule"]
     if identifier:
         kwargs["identifier" if identifier.startswith("/") else "permId"] = identifier

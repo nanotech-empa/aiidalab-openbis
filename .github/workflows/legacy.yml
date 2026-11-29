@@ -12,7 +12,8 @@ permissions:
 
 jobs:
     legacy:
-        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+        # The 0.1.x line is the frozen Python 3.9 distribution.
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/legacy-') || startsWith(github.head_ref, 'release/openbis-0.1.')
         runs-on: ubuntu-24.04
         timeout-minutes: 30
         env:

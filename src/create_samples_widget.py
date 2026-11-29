@@ -11,12 +11,9 @@ OPENBIS_OBJECT_TYPES, _ = (
     INTERFACE_CONFIG_INFO["object_types_codes"],
 )
 MATERIALS_TYPES = INTERFACE_CONFIG_INFO["slabs_types"]
-OPENBIS_COLLECTIONS_PATHS = utils.read_json("config/openbis_config.json")[
-    "Collections"
-]["Paths"]
-OPENBIS_PROJECTS_PATHS = utils.read_json("config/openbis_config.json")["Projects"][
-    "Paths"
-]
+OPENBIS_CONFIG = utils.read_openbis_config()
+OPENBIS_COLLECTIONS_PATHS = OPENBIS_CONFIG["Collections"]["Paths"]
+OPENBIS_PROJECTS_PATHS = OPENBIS_CONFIG["Projects"]["Paths"]
 
 utils.LOG_DIR.mkdir(exist_ok=True)
 logger = logging.getLogger(__name__)

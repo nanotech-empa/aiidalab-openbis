@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import ipywidgets as ipw
 import numpy as np
+import pytest
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
@@ -185,3 +186,63 @@ def test_offline_chatbot_does_not_construct_agent_with_existing_llm_config():
     )
     exec(compile(url_cell, str(path), "exec"), namespace)
     assert namespace["eln_url"] == ""
+
+
+@pytest.mark.parametrize("route", ["preparation", "measurement"])
+@pytest.mark.parametrize("outcome", ["success", "no_project", "blank", "uncertain"])
+def test_create_experiment_from_both_forms(monkeypatch, route, outcome):
+    from unittest.mock import Mock
+    from src import sample_preparation_widgets, watchdog_widgets, widgets
+
+    owner = (
+        sample_preparation_widgets.RegisterPreparationWidget
+        if route == "preparation"
+        else watchdog_widgets.GenerateMeasurementsWatchdogWidget
+    )
+    session = Mock()
+    selector = widgets.SelectExperimentWidget(session)
+    project = SimpleNamespace(
+        project_dropdown=ipw.Dropdown(options=["-1", "/A/P"]),
+        filter_my_projects_cb=ipw.Checkbox(),
+        sort_date_cb=ipw.Checkbox(),
+        sort_name_cb=ipw.Checkbox(),
+    )
+    project.project_dropdown.value = "-1" if outcome == "no_project" else "/A/P"
+    selector.new_exp_name_textbox.value = "  " if outcome == "blank" else "  Demo  "
+    selector.new_exp_description_textbox.value = " Description "
+    saved = SimpleNamespace(permId="new-id")
+    create = Mock(
+        return_value=saved,
+        side_effect=TimeoutError() if outcome == "uncertain" else None,
+    )
+    monkeypatch.setattr(widgets.utils, "create_openbis_collection", create)
+    monkeypatch.setattr(
+        selector,
+        "load_experiments",
+        lambda project: setattr(selector.experiment_dropdown, "options", ["new-id"]),
+    )
+    messages = []
+    monkeypatch.setattr(widgets, "display", lambda js: messages.append(js.data))
+    owner.save_new_experiment(
+        SimpleNamespace(
+            select_experiment_widget=selector, select_project_widget=project
+        ),
+        None,
+    )
+    if outcome in {"blank", "no_project"}:
+        create.assert_not_called()
+    else:
+        create.assert_called_once_with(
+            session,
+            type="EXPERIMENT",
+            project="/A/P",
+            props={
+                "name": "Demo",
+                "description": "Description",
+                "default_collection_view": "IMAGING_GALLERY_VIEW",
+            },
+        )
+        if outcome == "success":
+            assert selector.experiment_dropdown.value == saved.permId
+        else:
+            assert "Check the project before retrying" in messages[-1]
