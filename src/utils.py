@@ -155,21 +155,22 @@ def get_openbis_property_type(openbis_session, *args, **kwargs):
 
 
 def find_first_atomistic_model(openbis_session, openbis_object, openbis_type):
-    if openbis_type == "ATOMISTIC_MODEL":
-        first_object = openbis_object
+    """Find an actual input model using persisted relations from the export."""
+    visited = set()
 
-    object_parents_identifiers = openbis_object.parents
-    for parent_identifier in object_parents_identifiers:
-        parent_object = openbis_session.get_object(parent_identifier)
-        if (
-            parent_object.type == "GEOMETRY_OPTIMISATION"
-            or parent_object.type == "ATOMISTIC_MODEL"
-        ):
-            first_object = find_first_atomistic_model(
-                openbis_session, parent_object, parent_object.type
-            )
+    def visit(obj):
+        if obj.permId in visited:
+            return None
+        visited.add(obj.permId)
+        model = obj if obj.type == openbis_type else None
+        for parent in openbis_session.get_objects(withChildren=obj.identifier):
+            if parent.type in (openbis_type, "GEOMETRY_OPTIMISATION"):
+                ancestor = visit(parent)
+                if ancestor is not None:
+                    model = ancestor
+        return model
 
-    return first_object
+    return visit(openbis_object)
 
 
 def find_openbis_simulations(ob_session, root_obj, simulation_types):

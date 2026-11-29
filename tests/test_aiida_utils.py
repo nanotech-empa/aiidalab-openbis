@@ -546,13 +546,21 @@ def test_legacy_qe_mapping_and_namespace_compatibility(aiida_utils):
     assert aiida_utils._pw_relax_base(aqe5_relax).pw == "aqe5-pw"
 
 
+@pytest.mark.usefixtures("aiida_profile_clean")
 def test_structure_optimization_supports_aqe5_relax_namespace(monkeypatch, aiida_utils):
+    final = aiida_utils.orm.StructureData()
     relax = SimpleNamespace(
         process_label="PwRelaxWorkChain",
+        outputs=SimpleNamespace(output_structure=final),
         inputs=SimpleNamespace(
             base_relax=SimpleNamespace(
                 pw=SimpleNamespace(
-                    parameters=FakeDict({"CELL": {"cell_dofree": "2Dshape"}})
+                    parameters=FakeDict(
+                        {
+                            "CONTROL": {"calculation": "vc-relax"},
+                            "CELL": {"cell_dofree": "2Dshape"},
+                        }
+                    )
                 )
             )
         ),
@@ -572,11 +580,54 @@ def test_structure_optimization_supports_aqe5_relax_namespace(monkeypatch, aiida
         lambda _identifier: app,
     )
 
-    assert aiida_utils.is_structure_optimized("structure-uuid") == (
+    assert aiida_utils.is_structure_optimized(final.uuid) == (
         True,
         True,
         "2Dshape",
     )
+    assert aiida_utils.is_structure_optimized("another-structure") == (False, False, "")
+
+
+@pytest.mark.usefixtures("aiida_profile_clean")
+@pytest.mark.parametrize("namespace", ["base", "base_relax"])
+@pytest.mark.parametrize(
+    "mode,has_structure,expected",
+    [
+        ("scf", False, False),
+        ("scf", True, False),
+        (None, True, False),
+        ("relax", False, False),
+        ("vc-relax", False, False),
+        ("relax", True, True),
+        ("vc-relax", True, True),
+    ],
+)
+def test_qe_relax_export_requires_mode_and_final_structure(
+    aiida_utils, monkeypatch, namespace, mode, has_structure, expected
+):
+    pw = SimpleNamespace(
+        parameters=FakeDict({"CONTROL": {"calculation": mode}} if mode else {})
+    )
+    final = aiida_utils.orm.StructureData()
+    outputs = SimpleNamespace(**({"output_structure": final} if has_structure else {}))
+    workchain = SimpleNamespace(
+        process_label="PwRelaxWorkChain",
+        inputs=SimpleNamespace(**{namespace: SimpleNamespace(pw=pw)}),
+        outputs=outputs,
+    )
+    assert aiida_utils.is_exportable_process(workchain) is expected
+    suggestions = aiida_utils._preview_definitions(workchain)
+    if expected:
+        assert [(role, title) for role, title, *_ in suggestions] == [
+            ("geometry_optimization", "Optimized geometry")
+        ]
+        assert aiida_utils._qe_relax_mode(workchain) == mode
+    else:
+        assert suggestions == []
+        assert aiida_utils._result_property_definitions(workchain) == {}
+        monkeypatch.setattr(aiida_utils.orm, "load_node", lambda _: workchain)
+        with pytest.raises(ValueError, match="requires relax or vc-relax"):
+            aiida_utils.PwRelaxWorkChain_export(None, None, "scf", {}, None)
 
 
 def test_bands_only_output_does_not_invent_pdos(aiida_utils):
@@ -2410,7 +2461,9 @@ def test_chained_restart_links_direct_source_only(monkeypatch, aiida_utils, stor
 
 
 def test_old_mep_links_require_review_without_mutation(aiida_utils):
-    older, direct, current = [FakeOpenbisObject("MINIMUM_ENERGY_PATH") for _ in range(3)]
+    older, direct, current = [
+        FakeOpenbisObject("MINIMUM_ENERGY_PATH") for _ in range(3)
+    ]
     current.parents = [direct, older]
     with pytest.raises(ValueError, match="different MEP predecessor"):
         aiida_utils.validate_existing_mep_parents(None, current, [direct])

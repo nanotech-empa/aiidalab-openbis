@@ -11,6 +11,7 @@ import tempfile
 
 import numpy as np
 from aiida import orm
+from ase import Atoms
 
 PROCESS_TYPE = "aiida.calculations:empa_tb.calculate"
 PROCESS_TYPES = {PROCESS_TYPE: "PythtbCalculation"}
@@ -163,6 +164,24 @@ def structures(node, role):
     # Unsaved input geometry is still fully recorded in request.atoms. Do not
     # invent a StructureData or retrofit a provenance link during export.
     return [], []
+
+
+def request_geometry(node, role):
+    """Return the effective geometry when a required model has no equivalent StructureData."""
+    if role not in {"bands", "charge"} or not supported(node):
+        return None
+    parents, _ = structures(node, role)
+    request = node.inputs.request
+    payload = request.get_dict()["atoms"]
+    atoms = Atoms(**{key: payload[key] for key in ("numbers", "positions", "cell", "pbc")})
+    if parents:
+        original = node.inputs.source_structure.get_ase()
+        if (np.array_equal(atoms.numbers, original.numbers)
+                and np.array_equal(atoms.pbc, original.pbc)
+                and np.allclose(atoms.cell, original.cell, atol=1e-12, rtol=0)
+                and np.allclose(atoms.positions, original.positions, atol=1e-12, rtol=0)):
+            return None
+    return request, atoms
 
 
 def definitions(node):
