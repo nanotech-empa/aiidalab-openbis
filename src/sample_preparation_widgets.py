@@ -1,4 +1,5 @@
 import re
+from html import escape
 import json
 import ipywidgets as ipw
 from . import utils, widgets
@@ -44,6 +45,24 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s",
 )
+
+
+def apply_component_settings(session, component, settings):
+    """Copy configured values to the component and retain changed fields for rollback."""
+    previous = {}
+    for key, value in settings.items():
+        if value is None or key in ("name", "description", "comments"):
+            continue
+        data_type = utils.get_openbis_property_type(session, code=key).dataType
+        if data_type == "INTEGER":
+            value = int(value)
+        elif data_type == "REAL":
+            value = float(value)
+        previous[key] = component.props.get(key)
+        component.props[key] = value
+    if previous:
+        utils.update_openbis_object(component)
+    return previous
 
 
 def split_icons_and_name(raw_text: str):
@@ -316,54 +335,27 @@ class ProcessStepHistoryWidget(ipw.VBox):
 
         self.registration_date = self.openbis_object.registrationDate
 
-        room_object = None
-        instruments_codes = [
-            OPENBIS_OBJECT_CODES["Instrument"],
-            OPENBIS_OBJECT_CODES["Instrument STM"],
-        ]
-        openbis_object_parents = self.openbis_object.parents
-        for parent in openbis_object_parents:
-            parent_code = parent.split("/")[-1]
-            if parent_code[0:4] in instruments_codes:
-                instrument_object = utils.get_openbis_object(
-                    self.openbis_session, sample_ident=parent
-                )
-                instrument_name = instrument_object.props["name"]
-                instrument_openbis_url = utils.generate_openbis_object_url(
-                    self.openbis_session, instrument_object
-                )
-                instrument_name = f'<a href="{instrument_openbis_url}" target="_blank" rel="noopener noreferrer">{instrument_name}</a>'
-                self.instrument_html.value = instrument_name
-
-                room_permid = instrument_object.props.get("location")
-                room_object = utils.get_openbis_object(
-                    self.openbis_session, sample_ident=room_permid
-                )
-                room_name = room_object.props["name"]
-                room_openbis_url = utils.generate_openbis_object_url(
-                    self.openbis_session, room_object
-                )
-                room_name = f'<a href="{room_openbis_url}" target="_blank" rel="noopener noreferrer">{room_name}</a>'
-                self.room_html.value = room_name
+        # Imported instruments and rooms can have an explicit inventory code.
+        room = None
+        for parent in self.openbis_object.get_parents():
+            if parent.type.code in INSTRUMENT_TYPES.values():
+                self.instrument_html.value = self._inventory_link(parent)
+                location = parent.props.get("location")
+                room = utils.get_openbis_object(self.openbis_session, location) if location else None
                 break
-
-            elif (
-                parent_code[0:4] == OPENBIS_OBJECT_CODES["Room"] and room_object is None
-            ):
-                room_object = utils.get_openbis_object(
-                    self.openbis_session, sample_ident=parent
-                )
-                room_name = room_object.props["name"]
-                room_openbis_url = utils.generate_openbis_object_url(
-                    self.openbis_session, room_object
-                )
-                room_name = f'<a href="{room_openbis_url}" target="_blank" rel="noopener noreferrer">{room_name}</a>'
-                self.room_html.value = room_name
+            if parent.type.code == OPENBIS_OBJECT_TYPES["Room"]:
+                room = parent
                 self.instrument_html.value = "<i>Other tools</i>"
-                break
+        if room is not None:
+            self.room_html.value = self._inventory_link(room)
 
         self.load_actions()
         self.load_observables()
+
+    def _inventory_link(self, obj):
+        url = utils.generate_openbis_object_url(self.openbis_session, obj)
+        name = obj.props.get("name") or obj.code
+        return f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer">{escape(name)}</a>'
 
     def load_actions(self):
         actions_ids = self.openbis_object.props["actions"]
@@ -1587,41 +1579,12 @@ class RegisterPreparationWidget(ipw.VBox):
                                                     component_settings_object.props()
                                                 )
 
-                                                original_component_props = {
-                                                    k: component_object.props.get(k)
-                                                    for k in component_settings_props.keys()
-                                                }
-
-                                                for (
-                                                    prop_key,
-                                                    prop_value,
-                                                ) in component_settings_props.items():
-                                                    if prop_key in [
-                                                        "name",
-                                                        "description",
-                                                        "comments",
-                                                    ]:
-                                                        continue
-                                                    else:
-                                                        prop_type = utils.get_openbis_property_type(
-                                                            self.openbis_session,
-                                                            code=prop_key,
-                                                        )
-                                                        prop_dataType = str(
-                                                            prop_type.dataType
-                                                        )
-                                                        if prop_dataType == "INTEGER":
-                                                            prop_value = int(prop_value)
-                                                        elif prop_dataType == "REAL":
-                                                            prop_value = float(
-                                                                prop_value
-                                                            )
-                                                        component_object.props[
-                                                            prop_key
-                                                        ] = prop_value
-
-                                                utils.update_openbis_object(
-                                                    component_object
+                                                original_component_props = (
+                                                    apply_component_settings(
+                                                        self.openbis_session,
+                                                        component_object,
+                                                        component_settings_props,
+                                                    )
                                                 )
 
                                                 # Add rollback function to revert component props
@@ -2807,7 +2770,7 @@ class RegisterProcessStepWidget(ipw.VBox):
                         self.openbis_session, type=comp_type
                     )
                     for comp_obj in comp_objs:
-                        if comp_obj.props["location"] == self.room_dropdown.value:
+                        if comp_obj.props.get("location") == self.room_dropdown.value:
                             if comp_type not in not_attached_components:
                                 not_attached_components[comp_type] = []
                             not_attached_components[comp_type].append(comp_obj)
@@ -3057,7 +3020,7 @@ class RegisterActionWidget(ipw.VBox):
                             self.openbis_session, type=comp_type
                         )
                         for comp_obj in comp_objs:
-                            if comp_obj.props["location"] == self.room_dropdown.value:
+                            if comp_obj.props.get("location") == self.room_dropdown.value:
                                 if comp_type not in not_attached_components:
                                     not_attached_components[comp_type] = []
                                 not_attached_components[comp_type].append(comp_obj)
