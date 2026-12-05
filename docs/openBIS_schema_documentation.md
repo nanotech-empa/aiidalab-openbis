@@ -121,7 +121,7 @@ To make navigating the object types easier, the tables below group them by funct
 | [Hot Plate](#hot-plate) | `HOT_PLATE` | `HOTP` | `{'collectionType': 'COMPONENT_COLLECTION', 'ilog': true}` |
 | [Ion Gauge](#ion-gauge) | `ION_GAUGE` | `IONG` | `{'collectionType': 'COMPONENT_COLLECTION', 'ilog': true}` |
 | [Ion Pump](#ion-pump) | `ION_PUMP` | `IONP` | `{'collectionType': 'COMPONENT_COLLECTION', 'ilog': true}` |
-| [Mechanical Transfer Press](#mechanical-transfer-press) | `MECHANICAL_TRANSFER_PRESS` | `METP` | *(None)* |
+| [Mechanical Transfer Press](#mechanical-transfer-press) | `MECHANICAL_TRANSFER_PRESS` | `METP` | `{'collectionType': 'COMPONENT_COLLECTION'}` |
 | [PBN Stage](#pbn-stage) | `PBN_STAGE` | `PBNS` | `{'collectionType': 'COMPONENT_COLLECTION', 'ilog': true}` |
 | [Pipette](#pipette) | `PIPETTE` | `PIPT` | `{'collectionType': 'COMPONENT_COLLECTION', 'ilog': true}` |
 | [Plasma Cleaner](#plasma-cleaner) | `PLASMA_CLEANER` | `PLCL` | `{'collectionType': 'COMPONENT_COLLECTION', 'ilog': true}` |
@@ -2129,7 +2129,7 @@ attaches its Nanonis SXM and DAT uploads as [`IMAGING_DATA`](#imaging-data).
 * **Code:** `MECHANICAL_TRANSFER_PRESS`
 * **Generated code prefix:** `METP`
 * **Semantic Annotation:** *(None)*
-* **Metadata:** *(None)*
+* **Metadata:** `{'collectionType': 'COMPONENT_COLLECTION'}`
 
 #### Section: General information
 
