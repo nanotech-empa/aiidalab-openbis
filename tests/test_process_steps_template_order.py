@@ -1,7 +1,8 @@
+import importlib.util
 import os
 import sys
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 # Add repo root to sys.path
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -34,6 +35,7 @@ for mod in _mocked_modules:
         sys.modules[mod] = MagicMock()
 
 # Mock get_interface_config_info before widgets import it
+import src  # noqa: E402
 from src import utils  # noqa: E402
 
 _original_get_interface_config_info = utils.get_interface_config_info
@@ -54,12 +56,19 @@ utils.get_interface_config_info = MagicMock(
     }
 )
 
-from src.sample_preparation_widgets import (  # noqa: E402
-    format_process_step_name,
-    split_icons_and_name,
-    strip_step_number,
-    validate_and_sort_process_steps,
+# Import an isolated copy so the widget stand-in is never cached by the app.
+_spec = importlib.util.spec_from_file_location(
+    "src._preparation_helpers_test",
+    os.path.join(repo_root, "src", "sample_preparation_widgets.py"),
 )
+_helpers = importlib.util.module_from_spec(_spec)
+with patch.object(src, "widgets", create=True):
+    _spec.loader.exec_module(_helpers)
+apply_component_settings = _helpers.apply_component_settings
+format_process_step_name = _helpers.format_process_step_name
+split_icons_and_name = _helpers.split_icons_and_name
+strip_step_number = _helpers.strip_step_number
+validate_and_sort_process_steps = _helpers.validate_and_sort_process_steps
 
 utils.get_interface_config_info = _original_get_interface_config_info
 for _name, _module in _original_modules.items():
@@ -305,6 +314,30 @@ class TestProcessStepsTemplateOrder(unittest.TestCase):
         self.assertIsNone(sorted_steps)
         self.assertIsNotNone(err)
         self.assertIn("contains no process steps", err)
+
+
+def test_partial_component_settings_preserve_unset_values_and_apply_zero(monkeypatch):
+    from types import SimpleNamespace
+
+    component = SimpleNamespace(
+        props={"current": 2.5, "voltage": 3.0, "slot": 2, "name": "Gun"}
+    )
+    kinds = {"voltage": "REAL", "slot": "INTEGER"}
+    monkeypatch.setattr(
+        utils,
+        "get_openbis_property_type",
+        lambda session, code: SimpleNamespace(dataType=kinds[code]),
+    )
+    save = MagicMock()
+    monkeypatch.setattr(utils, "update_openbis_object", save)
+    previous = apply_component_settings(
+        None,
+        component,
+        {"name": "Sputtering settings", "current": None, "voltage": "0", "slot": "3"},
+    )
+    assert previous == {"voltage": 3.0, "slot": 2}
+    assert component.props == {"current": 2.5, "voltage": 0.0, "slot": 3, "name": "Gun"}
+    save.assert_called_once_with(component)
 
 
 if __name__ == "__main__":
