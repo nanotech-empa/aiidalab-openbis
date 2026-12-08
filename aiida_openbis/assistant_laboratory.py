@@ -105,6 +105,17 @@ def _compact(row):
     return identity
 
 
+def _measurement_session(client, row):
+    pid = row["permId"]
+    return {
+        "parents": _references(row.get("parents")),
+        "datasets": client.get_datasets(sample=pid, count=1).totalCount,
+        "imaging_datasets": client.get_datasets(
+            sample=pid, type="IMAGING_DATA", count=1
+        ).totalCount,
+    }
+
+
 def experiment_overview(client, records, identifier, offset=0, limit=25):
     """Resolve an exact experiment and inventory one page of its member objects."""
     if identifier.startswith("/"):
@@ -138,15 +149,8 @@ def experiment_overview(client, records, identifier, offset=0, limit=25):
     for row in members:
         if row["type"] == "MEASUREMENT_SESSION":
             pid = row["permId"]
-            parents = _references(row.get("parents"))
-            measurements[pid] = {
-                "parents": parents,
-                "datasets": client.get_datasets(sample=pid, count=1).totalCount,
-                "imaging_datasets": client.get_datasets(
-                    sample=pid, type="IMAGING_DATA", count=1
-                ).totalCount,
-            }
-            parent_ids.update(parents)
+            measurements[pid] = _measurement_session(client, row)
+            parent_ids.update(measurements[pid]["parents"])
     linked = _fetch(client, records, parent_ids)
     end = offset + len(members)
     return {
@@ -160,7 +164,55 @@ def experiment_overview(client, records, identifier, offset=0, limit=25):
     }
 
 
-def detail(client, records, identifier):
+def _preparation_outcomes(client, records, steps, result, missing):
+    """Follow step → produced sample → measurement, including parallel outputs."""
+    known = _index(result["items"])
+
+    def resolve(refs):
+        refs = set(refs)
+        extra = _fetch(client, records, refs - known.keys())
+        known.update(_index(extra))
+        result["items"].extend(extra)
+        missing.update(refs - known.keys())
+
+    step_outputs = {step["permId"]: _references(step.get("children")) for step in steps}
+    resolve(ref for refs in step_outputs.values() for ref in refs)
+    outputs = {}
+    for step_id, refs in step_outputs.items():
+        for ref in refs:
+            sample = known.get(ref, {})
+            if sample.get("type") == "SAMPLE":
+                outputs.setdefault(sample["permId"], []).append(step_id)
+    descendants = {
+        sample: _references(known[sample].get("children")) for sample in outputs
+    }
+    resolve(ref for refs in descendants.values() for ref in refs)
+    sessions = {}
+    outcomes = []
+    for sample, refs in descendants.items():
+        children = {known[ref]["permId"]: known[ref] for ref in refs if ref in known}
+        measurements = [
+            key for key, row in children.items() if row["type"] == "MEASUREMENT_SESSION"
+        ]
+        for key in measurements:
+            if key not in sessions:
+                sessions[key] = _measurement_session(client, children[key])
+        outcomes.append(
+            {
+                "sample": sample,
+                "produced_by": outputs[sample],
+                "used_in_steps_of_this_preparation": sorted(
+                    children.keys() & step_outputs.keys()
+                ),
+                "measurements": measurements,
+            }
+        )
+    resolve(ref for session in sessions.values() for ref in session["parents"])
+    result["sample_outcomes"] = outcomes
+    result["measurement_sessions"] = sessions
+
+
+def detail(client, records, identifier, include_outcomes=False):
     """Resolve stored references in bulk. Keep multi-action rows and missing edges."""
     roots = _fetch(client, records, [identifier])
     if len(roots) != 1:
@@ -214,6 +266,8 @@ def detail(client, records, identifier):
             result["items"].extend(extra)
             index.update(_index(extra))
         missing.update(actions - index.keys())
+        if kind == "PREPARATION" and include_outcomes:
+            _preparation_outcomes(client, records, steps, result, missing)
     depositions = [row for row in result["items"] if row["type"] == "DEPOSITION"]
     if depositions:
         roles = (
@@ -334,8 +388,11 @@ def register_laboratory(registry):
     )
     expose(
         "openbis_lab_detail",
-        "Expand an exact record from search. For preparations and PROCESS templates get steps and actions. For depositions, follow the action-specific substance, equipment and saved settings. For instruments get components and room. For substances and crystals get linked concepts and location.",
-        object_schema({"identifier": text}, ["identifier"]),
+        "Expand an exact record from search. For preparations and PROCESS templates get steps and actions. For a preparation summary set include_outcomes=true to trace each produced sample, its measurements, instruments and dataset counts. For depositions follow action-specific settings. For instruments get components and room. For substances and crystals get linked concepts and location.",
+        object_schema(
+            {"identifier": text, "include_outcomes": {"type": "boolean"}},
+            ["identifier"],
+        ),
         detail,
     )
     expose(

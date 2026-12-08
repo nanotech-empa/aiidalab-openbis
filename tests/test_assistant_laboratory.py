@@ -142,6 +142,41 @@ def test_depositions_keep_snapshot_and_hardware_identity_separate():
     assert sum(r["permId"] == "hardware" for r in report["items"]) == 1
 
 
+def test_step_outputs_only_follow_measurements_of_the_produced_samples():
+    objects = {
+        "prep": {"type": "PREPARATION", "children": ["step1", "step2"]},
+        "step1": {"type": "PROCESS_STEP", "children": ["intermediate"]},
+        "step2": {"type": "PROCESS_STEP", "children": ["product", "missing"]},
+        "intermediate": {"type": "SAMPLE", "children": ["step2"]},
+        "product": {"type": "SAMPLE", "children": ["session"]},
+        "session": {"type": "MEASUREMENT_SESSION", "parents": ["product", "stm"]},
+        "stm": {"type": "INSTRUMENT.STM"},
+        "unrelated": {"type": "MEASUREMENT_SESSION"},
+    }
+    client = Records({k: dict(v, permId=k) for k, v in objects.items()})
+    client.get_datasets = Mock(
+        side_effect=[SimpleNamespace(totalCount=17), SimpleNamespace(totalCount=15)]
+    )
+    assert "sample_outcomes" not in detail(client, rows, "prep")
+    report = detail(client, rows, "prep", include_outcomes=True)
+    outputs = {item["sample"]: item for item in report["sample_outcomes"]}
+    assert outputs["intermediate"]["used_in_steps_of_this_preparation"] == ["step2"]
+    assert outputs["product"] == {
+        "sample": "product",
+        "produced_by": ["step2"],
+        "used_in_steps_of_this_preparation": [],
+        "measurements": ["session"],
+    }
+    assert report["unresolved_links"] == ["missing"]
+    assert set(report["measurement_sessions"]) == {"session"}
+    assert report["measurement_sessions"]["session"]["imaging_datasets"] == 15
+    assert "stm" in {r["permId"] for r in report["items"]}
+    assert [c.kwargs for c in client.get_datasets.call_args_list] == [
+        {"sample": "session", "count": 1},
+        {"sample": "session", "type": "IMAGING_DATA", "count": 1},
+    ]
+
+
 def test_experiment_overview_limits_members_and_counts_all_session_datasets():
     search = Mock(
         return_value=SimpleNamespace(
