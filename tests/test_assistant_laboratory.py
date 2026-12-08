@@ -1,0 +1,105 @@
+from types import SimpleNamespace
+
+from aiida_openbis.assistant_laboratory import detail, equipment, inventory
+
+
+class CatalogClient:
+    def get_object_types(self, **kwargs):
+        types = [
+            ("MOLECULE", "MOLECULE_COLLECTION"),
+            ("INSTRUMENT.STM", "INSTRUMENT_COLLECTION"),
+            ("ION_PUMP", "COMPONENT_COLLECTION"),
+        ]
+        return SimpleNamespace(
+            totalCount=3,
+            rows=[
+                {"code": code, "metaData": {"collectionType": group}}
+                for code, group in types
+            ],
+        )
+
+    def get_projects(self, *, count):
+        return SimpleNamespace(totalCount=9)
+
+    def get_objects(self, **kw):
+        assert kw["count"] == 1 and kw["raw_response"]
+        return {
+            "totalCount": {"MOLECULE": 15, "ION_PUMP": 3, "INSTRUMENT.STM": 2}[
+                kw["type"]
+            ]
+        }
+
+
+def test_totals_use_live_types_and_server_counts():
+    report = inventory(CatalogClient(), lambda p: p.rows)
+    assert report["totals_by_collection_type"] == {"instruments": 2, "components": 3}
+    assert report["totals_by_type"]["MOLECULE"] == 15
+    assert report["projects"] == 9 and "ROOM" in report["unknown_types"]
+    assert inventory(CatalogClient(), lambda p: p.rows, ["ROOM"]) == {
+        "totals_by_type": {},
+        "unknown_types": ["ROOM"],
+    }
+
+
+class Records(CatalogClient):
+    def __init__(self, rows):
+        self.rows = rows
+
+    def get_objects(self, **kw):
+        if "where" in kw:
+            ids = [
+                k
+                for k, v in self.rows.items()
+                if v.get("LOCATION") == kw["where"]["LOCATION"]
+            ]
+            start = kw["start_with"]
+            page = ids[start : start + kw["count"]]
+        else:
+            ids = kw["permId"]
+            page = ids
+        return {
+            "totalCount": len(ids),
+            "objects": [self.rows[k] for k in page if k in self.rows],
+        }
+
+
+def rows(page):
+    return page["objects"] if isinstance(page, dict) else page.rows
+
+
+def test_sequence_multi_action_missing_and_ambiguous_step_number():
+    objects = {
+        "p": {"type": "PREPARATION", "children": ["s2", "s1", "unseen"]},
+        "s2": {"type": "PROCESS_STEP", "NAME": "[⚙] 02 - Anneal", "ACTIONS": ["b"]},
+        "s1": {"type": "PROCESS_STEP", "NAME": "01 - Deposit", "ACTIONS": ["a", "c"]},
+        "a": {"type": "DEPOSITION"},
+        "b": {"type": "ANNEALING"},
+        "c": {"type": "DEPOSITION"},
+    }
+    client = Records({k: dict(v, permId=k) for k, v in objects.items()})
+    result = detail(client, rows, "p")
+    assert [s["actions"] for s in result["steps"]] == [["a", "c"], ["b"]]
+    assert result["order"] == "numbered step names" and result["unresolved_links"] == [
+        "unseen"
+    ]
+    client.rows["s2"]["NAME"] = "01 - Anneal"
+    assert detail(client, rows, "p")["order"] == "sequence not verified"
+
+
+def test_room_equipment_pages_do_not_count_chemicals_as_equipment():
+    client = Records(
+        {
+            "r": {"type": "ROOM", "permId": "r"},
+            "s": {"type": "MOLECULE", "LOCATION": "r", "permId": "s"},
+            "i": {"type": "INSTRUMENT.STM", "LOCATION": "r", "permId": "i"},
+        }
+    )
+    page = equipment(client, rows, "r", limit=1)
+    assert (
+        page["items"] == []
+        and page["next_offset"] == 1
+        and page["candidate_total"] == 2
+    )
+    assert equipment(client, rows, "r", offset=1, limit=1)["items"] == [
+        client.rows["i"]
+    ]

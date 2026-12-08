@@ -48,7 +48,7 @@ def _fetch(client, records, identifiers):
         return client.get_objects(
             **criteria,
             props=["*"],
-            attrs=["parents", "children"],
+            attrs=["parents", "children", "registrator", "modifier"],
             count=count,
             raw_response=True,
         )
@@ -389,6 +389,9 @@ def relationships(
 def register_tools(registry):
     from aiidalab_ai_assistant import openbis as bridge
     from aiidalab_ai_assistant.tools import object_schema
+    from .assistant_laboratory import register_laboratory
+
+    register_laboratory(registry)
 
     string = {"type": "string", "maxLength": 1000}
     molecular = object_schema(
