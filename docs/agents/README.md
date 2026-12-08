@@ -7,12 +7,29 @@ as full parity: legacy vector document retrieval and its automatic archive-impor
 tool have not migrated. Do not import ai_agent.tools to obtain shared tools:
 that legacy module has a different credential/session/dependency lifecycle.
 
+## Answering laboratory queries
+
+These conventions carry Fábio Lopes’s [original laboratory answer rules](https://github.com/nanotech-empa/aiidalab-openbis/blob/1922c72fc99c54d3f8e3f6ab2553aee8f9e47410/data/system_prompt.txt) into the shared Assistant. Use read-only tools for questions. Start with the answer in one sentence. Link the record name or permID **where the record is mentioned**, using the URL returned for it. Use small bold headings, plain-text chemical formulas, Unicode arrows and compact tables for multiple records. Include fields that identify the result or answer the question. Expand when the researcher asks.
+
+- **Preparation.** For “last preparation performed”, look up recorded `PREPARATION` runs. Rank by registration when there is no comparable execution date. Label the date accordingly. Check the containing experiment and step/sample evidence. A later edit or a saved `PROCESS` template does not establish a later run. Only report inventory counts supported by a complete search of the stated type and scope.
+- **Run summary.** Lead with the linked preparation, experiment and date. Give one short table with step, linked action, duration and key conditions. Repeat the step for every action, including parallel depositions. Use the same columns throughout. Preserve uncertainty about execution order if only registration order is available. With `openbis_lab_detail(include_outcomes=true)`, follow the output samples through their measured sessions. Finish with one sentence linking the resulting sample and subsequent measurement, instrument and verified imaging dataset count, when available. A session elsewhere in the same experiment is insufficient. Avoid repeating IDs and technical notes.
+- **Material or equipment.** For a substance detail query, combine EMPA number, batch, amount, status, location and registration metadata with the linked parent molecules’ formula, SMILES, IUPAC name and registration metadata, as available. Show a verified stored structure preview for a molecule detail request. For crystals include material, face, shape, status and location. For an instrument summarize its attached components. For a single-property question give just that property and the linked source.
+- **Counts and dates.** Use server totals for the requested type, or count matches across every page of a complete filtered search. Distinguish who registered or edited the digital record from who performed the physical work and when. Mention a limitation once if it changes the answer.
+
 ## Establish identity before following relationships
 
 Use openbis_status and openbis_schema for the configured connection and current
 schema. Never request or quote a token. openbis_search is the general paginated
 record tool. openbis_search_materials adds typed molecules, product molecules,
 substances, crystals/concepts, 2D materials and samples.
+
+For a researcher's own projects, use `openbis_directory(kind="my_projects")`
+and carry the returned project identifier into the experiment list. To summarize
+a selected experiment, pass its exact identifier or permID to
+`openbis_experiment_overview`. Report its visible preparations, measurement
+sessions, dataset counts and simulation types. Follow a preparation via
+`openbis_lab_detail` and cite each deposition's substance, slot and saved
+settings record. Equipment defaults can change after the run.
 
 Use product_molecule for MOLECULE records in PRODUCT_COLLECTION. Their
 MOLECULE parents describe precursors. Precursors live in PRECURSOR_COLLECTION.
