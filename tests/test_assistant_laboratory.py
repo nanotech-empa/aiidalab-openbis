@@ -1,6 +1,12 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 
-from aiida_openbis.assistant_laboratory import detail, equipment, inventory
+from aiida_openbis.assistant_laboratory import (
+    detail,
+    equipment,
+    experiment_overview,
+    inventory,
+)
 
 
 class CatalogClient:
@@ -103,3 +109,83 @@ def test_room_equipment_pages_do_not_count_chemicals_as_equipment():
     assert equipment(client, rows, "r", offset=1, limit=1)["items"] == [
         client.rows["i"]
     ]
+
+
+def test_depositions_keep_snapshot_and_hardware_identity_separate():
+    objects = {
+        "step": {"type": "PROCESS_STEP", "actions": ["a", "b", "c"]},
+        "a": {"type": "DEPOSITION", "6_fold_evaporator_settings": "sa"},
+        "b": {"type": "DEPOSITION", "6_fold_evaporator_settings": "sb"},
+        "c": {"type": "DEPOSITION", "6_fold_evaporator_settings": "absent"},
+        "sa": {
+            "type": "6_FOLD_EVAPORATOR_SETTINGS",
+            "parents": ["hardware"],
+            "P_VALUE": 0,
+        },
+        "sb": {
+            "type": "6_FOLD_EVAPORATOR_SETTINGS",
+            "parents": ["hardware"],
+            "P_VALUE": 8,
+        },
+        "hardware": {"type": "6_FOLD_EVAPORATOR", "SLOT_NUMBER": 2, "P_VALUE": 123},
+    }
+    client = Records({k: dict(v, permId=k) for k, v in objects.items()})
+    report = detail(client, rows, "step")
+    assert report["unresolved_links"] == ["absent"]
+    assert [
+        report["deposition_links"][pid]["6_fold_evaporator_settings"]
+        for pid in ("a", "b", "c")
+    ] == [["sa"], ["sb"], ["absent"]]
+    assert {
+        r["permId"]: r.get("P_VALUE") for r in report["items"] if "P_VALUE" in r
+    } == {"sa": 0, "sb": 8, "hardware": 123}
+    assert sum(r["permId"] == "hardware" for r in report["items"]) == 1
+
+
+def test_experiment_overview_limits_members_and_counts_all_session_datasets():
+    search = Mock(
+        return_value=SimpleNamespace(
+            rows=[{"identifier": "/S/P/E", "permId": "exp", "type": "EXPERIMENT"}]
+        )
+    )
+    client = SimpleNamespace(
+        get_experiments=search,
+        get_objects=Mock(
+            side_effect=[
+                {
+                    "totalCount": 3,
+                    "objects": [
+                        {
+                            "permId": "meas",
+                            "type": "MEASUREMENT_SESSION",
+                            "parents": ["target", "instrument"],
+                        }
+                    ],
+                },
+                {
+                    "totalCount": 2,
+                    "objects": [
+                        {"permId": "target", "type": "SAMPLE"},
+                        {"permId": "instrument", "type": "INSTRUMENT.STM"},
+                    ],
+                },
+            ]
+        ),
+        get_datasets=Mock(
+            side_effect=[SimpleNamespace(totalCount=50), SimpleNamespace(totalCount=49)]
+        ),
+    )
+    report = experiment_overview(client, rows, "/S/P/E", limit=1)
+    assert search.call_args.kwargs["type"] == "EXPERIMENT"
+    assert search.call_args.kwargs["project"] == "/S/P"
+    assert report["next_offset"] == 1 and report["total_members"] == 3
+    assert report["measurement_sessions"]["meas"] == {
+        "parents": ["target", "instrument"],
+        "datasets": 50,
+        "imaging_datasets": 49,
+    }
+    assert {r["type"] for r in report["measurement_parents"]} == {
+        "SAMPLE",
+        "INSTRUMENT.STM",
+    }
+    assert experiment_overview(client, rows, "/OTHER/P/E")["items"] == []

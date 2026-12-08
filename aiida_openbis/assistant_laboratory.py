@@ -88,6 +88,78 @@ def _step_number(row):
     return int(match[1]) if match else None
 
 
+def _compact(row):
+    identity = {
+        key: row[key]
+        for key in (
+            "permId",
+            "identifier",
+            "type",
+            "code",
+            "registrator",
+            "registrationDate",
+        )
+        if row.get(key) is not None
+    }
+    identity["name"] = _lower(row).get("name") or row.get("code")
+    return identity
+
+
+def experiment_overview(client, records, identifier, offset=0, limit=25):
+    """Resolve an exact experiment and inventory one page of its member objects."""
+    if identifier.startswith("/"):
+        project, _, code = identifier.rpartition("/")
+        selector = {"project": project, "code": code}
+    else:
+        selector = {"permId": identifier}
+    experiments = records(
+        client.get_experiments(type="EXPERIMENT", props=["*"], count=2, **selector)
+    )
+    if len(experiments) != 1 or identifier not in (
+        experiments[0].get("identifier"),
+        experiments[0].get("permId"),
+    ):
+        return {
+            "items": [],
+            "message": "Select an exact visible EXPERIMENT identifier or permID from the project.",
+        }
+    experiment = experiments[0]
+    page = client.get_objects(
+        collection=experiment["identifier"],
+        props=["NAME"],
+        attrs=["parents", "registrator"],
+        raw_response=True,
+        start_with=offset,
+        count=limit,
+    )
+    members = records(page)
+    measurements = {}
+    parent_ids = set()
+    for row in members:
+        if row["type"] == "MEASUREMENT_SESSION":
+            pid = row["permId"]
+            parents = _references(row.get("parents"))
+            measurements[pid] = {
+                "parents": parents,
+                "datasets": client.get_datasets(sample=pid, count=1).totalCount,
+                "imaging_datasets": client.get_datasets(
+                    sample=pid, type="IMAGING_DATA", count=1
+                ).totalCount,
+            }
+            parent_ids.update(parents)
+    linked = _fetch(client, records, parent_ids)
+    end = offset + len(members)
+    return {
+        "experiment": _compact(experiment),
+        "items": [_compact(item) for item in members],
+        "measurement_sessions": measurements,
+        "measurement_parents": [_compact(item) for item in linked],
+        "unresolved_links": sorted(parent_ids - _index(linked).keys()),
+        "total_members": page["totalCount"],
+        "next_offset": end if members and end < page["totalCount"] else None,
+    }
+
+
 def detail(client, records, identifier):
     """Resolve stored references in bulk. Keep multi-action rows and missing edges."""
     roots = _fetch(client, records, [identifier])
@@ -142,6 +214,47 @@ def detail(client, records, identifier):
             result["items"].extend(extra)
             index.update(_index(extra))
         missing.update(actions - index.keys())
+    depositions = [row for row in result["items"] if row["type"] == "DEPOSITION"]
+    if depositions:
+        roles = (
+            "substance",
+            "by_hand",
+            "by_hand_settings",
+            "6_fold_evaporator",
+            "6_fold_evaporator_settings",
+            "dc_evaporator",
+            "dc_evaporator_settings",
+        )
+        bindings = {}
+        for row in depositions:
+            values = _lower(row)
+            bindings[row["permId"]] = {
+                role: _references(values[role]) for role in roles if values.get(role)
+            }
+        ids = {
+            ref
+            for binding in bindings.values()
+            for refs in binding.values()
+            for ref in refs
+        }
+        known = _index(result["items"])
+        extra = _fetch(client, records, ids - known.keys())
+        result["items"].extend(extra)
+        known.update(_index(extra))
+        missing.update(ids - known.keys())
+        settings_parents = {
+            parent
+            for binding in bindings.values()
+            for role, refs in binding.items()
+            if role.endswith("_settings")
+            for ref in refs
+            if ref in known
+            for parent in _references(known[ref].get("parents"))
+        }
+        hardware = _fetch(client, records, settings_parents - known.keys())
+        result["items"].extend(hardware)
+        missing.update(settings_parents - (known.keys() | _index(hardware).keys()))
+        result["deposition_links"] = bindings
     result["unresolved_links"] = sorted(missing)
     return result
 
@@ -193,6 +306,9 @@ def register_laboratory(registry):
             result = function(client, bridge._records, **arguments)
             if "items" in result:
                 result["items"] = bridge._links(client, result["items"], "objects")
+            if "experiment" in result:
+                bridge._links(client, [result["experiment"]], "collections")
+                bridge._links(client, result["measurement_parents"], "objects")
             return bridge._evidence(client, **result)
 
         registry.add(name, description, schema, call)
@@ -204,8 +320,21 @@ def register_laboratory(registry):
         inventory,
     )
     expose(
+        "openbis_experiment_overview",
+        "Summarize an exact experiment from the selected project. List its preparations, measurement sessions with target/instrument links and dataset counts, and other records including simulations. Follow next_offset for further members.",
+        object_schema(
+            {
+                "identifier": text,
+                "offset": {"type": "integer", "minimum": 0},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 25},
+            },
+            ["identifier"],
+        ),
+        experiment_overview,
+    )
+    expose(
         "openbis_lab_detail",
-        "Expand an exact record from search. For preparations and PROCESS templates get ordered steps and actions. For instruments get components and room. For substances and crystals get their linked concepts and location.",
+        "Expand an exact record from search. For preparations and PROCESS templates get steps and actions. For depositions, follow the action-specific substance, equipment and saved settings. For instruments get components and room. For substances and crystals get linked concepts and location.",
         object_schema({"identifier": text}, ["identifier"]),
         detail,
     )

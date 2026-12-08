@@ -14,6 +14,14 @@ schema. Never request or quote a token. openbis_search is the general paginated
 record tool. openbis_search_materials adds typed molecules, product molecules,
 substances, crystals/concepts, 2D materials and samples.
 
+For a researcher's own projects, use `openbis_directory(kind="my_projects")`
+and carry the returned project identifier into the experiment list. To summarize
+a selected experiment, pass its exact identifier or permID to
+`openbis_experiment_overview`. Report its visible preparations, measurement
+sessions, dataset counts and simulation types. Follow a preparation via
+`openbis_lab_detail` and cite each deposition's substance, slot and saved
+settings record. Equipment defaults can change after the run.
+
 Use product_molecule for MOLECULE records in PRODUCT_COLLECTION. Their
 MOLECULE parents describe precursors. Precursors live in PRECURSOR_COLLECTION.
 Use substance for physical vials and batches. Their molecular identity can be
