@@ -189,13 +189,17 @@ def set_accordion_children_titles(accordion, children, titles):
     children = list(children)
     titles = list(titles)
 
+    selected_index = getattr(accordion, "selected_index", None)
+    if not children or (
+        selected_index is not None and selected_index >= len(children)
+    ):
+        accordion.selected_index = None
+
     accordion.children = children
     accordion.titles = tuple(
         (titles[index] if index < len(titles) else "") or ""
         for index in range(len(children))
     )
-    if not children:
-        accordion.selected_index = None
 
 
 class SampleHistoryWidget(ipw.VBox):
@@ -947,7 +951,9 @@ class RegisterPreparationWidget(ipw.VBox):
 
     def load_sample_data(self, change):
         if self.select_sample_dropdown.sample_dropdown.value == "-1":
-            self.sample_history_vbox.sample_history.children = []
+            set_accordion_children_titles(
+                self.sample_history_vbox.sample_history, [], ()
+            )
             return
 
         sample_identifier = self.select_sample_dropdown.sample_dropdown.value
@@ -1138,22 +1144,6 @@ class RegisterPreparationWidget(ipw.VBox):
 
             self.load_processes_hbox.children = []
             self.processes_dropdown.value = "-1"
-
-            self.children = [
-                self.notes,
-                self.select_project_title,
-                self.select_project_widget,
-                self.select_experiment_widget,
-                self.select_sample_title,
-                self.select_sample_dropdown,
-                self.sample_history_title,
-                self.sample_history_vbox,
-                self.new_processes_title,
-                self.load_processes_hbox,
-                self.new_processes_accordion,
-                self.process_buttons_hbox,
-                self.save_button,
-            ]
 
     def _get_preparation_parent(self, sample_parents):
         """Finds the most recent Process Step parent, then returns its Preparation parent."""
@@ -1959,26 +1949,13 @@ class RegisterPreparationWidget(ipw.VBox):
                     )
                 )
 
-            self.children = [
-                self.notes,
-                self.select_project_title,
-                self.select_project_widget,
-                self.select_experiment_title,
-                self.select_experiment_widget,
-                self.select_sample_title,
-                self.select_sample_dropdown,
-                self.sample_history_title,
-                self.sample_history_vbox,
-                self.new_processes_title,
-                self.load_processes_hbox,
-                self.new_processes_accordion,
-                self.process_buttons_hbox,
-                self.save_button,
-            ]
-
-            # Reset new processes accordion
-            self.new_processes_accordion.children = []
-            self.new_processes_accordion.titles = ()
+            # Reset new processes accordion (and nested accordions) without stale selected_index
+            for process_widget in self.new_processes_accordion.children:
+                if hasattr(process_widget, "actions_accordion"):
+                    process_widget.actions_accordion.selected_index = None
+                if hasattr(process_widget, "observables_accordion"):
+                    process_widget.observables_accordion.selected_index = None
+            set_accordion_children_titles(self.new_processes_accordion, [], ())
 
             self.process_short_name = ""
 

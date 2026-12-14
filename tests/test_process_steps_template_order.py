@@ -68,6 +68,7 @@ apply_component_settings = _helpers.apply_component_settings
 format_process_step_name = _helpers.format_process_step_name
 split_icons_and_name = _helpers.split_icons_and_name
 strip_step_number = _helpers.strip_step_number
+set_accordion_children_titles = _helpers.set_accordion_children_titles
 validate_and_sort_process_steps = _helpers.validate_and_sort_process_steps
 
 utils.get_interface_config_info = _original_get_interface_config_info
@@ -338,6 +339,58 @@ def test_partial_component_settings_preserve_unset_values_and_apply_zero(monkeyp
     assert previous == {"voltage": 3.0, "slot": 2}
     assert component.props == {"current": 2.5, "voltage": 0.0, "slot": 3, "name": "Gun"}
     save.assert_called_once_with(component)
+
+
+def test_set_accordion_children_titles_resets_selected_index_before_shrinking():
+    events = []
+
+    class FakeAccordion:
+        def __init__(self, children, selected_index):
+            self._children = list(children)
+            self._titles = ()
+            self._selected_index = selected_index
+
+        @property
+        def selected_index(self):
+            return self._selected_index
+
+        @selected_index.setter
+        def selected_index(self, value):
+            events.append(("selected_index", value, len(self._children)))
+            self._selected_index = value
+
+        @property
+        def children(self):
+            return self._children
+
+        @children.setter
+        def children(self, value):
+            events.append(("children", len(value), self._selected_index))
+            self._children = list(value)
+
+        @property
+        def titles(self):
+            return self._titles
+
+        @titles.setter
+        def titles(self, value):
+            self._titles = tuple(value)
+
+    acc_zero = FakeAccordion(["step1"], selected_index=0)
+    set_accordion_children_titles(acc_zero, [], ())
+    assert acc_zero.selected_index is None
+    assert acc_zero.children == []
+    assert acc_zero.titles == ()
+    assert events[0] == ("selected_index", None, 1)
+    assert events[1] == ("children", 0, None)
+
+    events.clear()
+    acc_shrink = FakeAccordion(["s1", "s2", "s3"], selected_index=2)
+    set_accordion_children_titles(acc_shrink, ["s1"], ("S1",))
+    assert acc_shrink.selected_index is None
+    assert acc_shrink.titles == ("S1",)
+    assert events[0] == ("selected_index", None, 3)
+    assert events[1] == ("children", 1, None)
 
 
 if __name__ == "__main__":
