@@ -1171,7 +1171,7 @@ At least one `ATOMISTIC_MODEL` or `CRYSTAL_CONCEPT` parent is required.
 | `face` | Face | Face | VARCHAR | False | False | False |  |  |
 | `material` | Material | Material | VARCHAR | False | False | False |  |  |
 | `sample_plate` | Sample plate | Sample plate | VARCHAR | False | False | False |  |  |
-| `multing_temperature_k` | Multing temperature [K] | Multing temperature [K] | REAL | False | False | False |  |  |
+| `melting_temperature_k` | Melting temperature [K] | Melting temperature [K] | REAL | False | False | False |  |  |
 | `diameter_mm` | Diameter [mm] | Diameter [mm] | REAL | False | False | False |  |  |
 | `length_mm` | Length [mm] | Length [mm] | REAL | False | False | False |  |  |
 | `width_mm` | Width [mm] | Width [mm] | REAL | False | False | False |  |  |
