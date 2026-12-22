@@ -12,7 +12,7 @@ def _inventory_types(client, records):
         page = client.get_object_types(start_with=offset, count=100)
         rows = records(page)
         for row in rows:
-            groups[row["code"]] = (row.get("metaData") or {}).get("collectionType")
+            groups[row["code"]] = (row.get("metaData") or {}).get("category")
         offset += len(rows)
         if offset >= page.totalCount:
             return groups
@@ -24,8 +24,8 @@ def inventory(client, records, types=()):
     """Use the server total for each visible type, without reading its entire inventory."""
     available = _inventory_types(client, records)
     families = {
-        "instruments": "INSTRUMENT_COLLECTION",
-        "components": "COMPONENT_COLLECTION",
+        "instruments": "INSTRUMENT",
+        "components": "COMPONENT",
     }
     requested = list(
         dict.fromkeys(
@@ -336,7 +336,7 @@ def equipment(client, records, location, offset=0, limit=20):
         row
         for row in rows
         if families.get(row["type"])
-        in {"COMPONENT_COLLECTION", "INSTRUMENT_COLLECTION"}
+        in {"COMPONENT", "INSTRUMENT"}
     ]
     end = offset + len(rows)
     return {

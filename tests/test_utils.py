@@ -125,13 +125,13 @@ def test_interface_config_uses_bulk_object_type_metadata(monkeypatch):
                     "description": "Microscope",
                     "code": "MICROSCOPE",
                     "generatedCodePrefix": "MIC",
-                    "metaData": {"collectionType": "INSTRUMENT_COLLECTION"},
+                    "metaData": {"category": "INSTRUMENT"},
                 },
                 {
                     "description": "Detector",
                     "code": "DETECTOR",
                     "generatedCodePrefix": "DET",
-                    "metaData": {"collectionType": "COMPONENT_COLLECTION"},
+                    "metaData": {"category": "COMPONENT"},
                 },
                 {
                     "description": "No metadata",
@@ -206,12 +206,12 @@ def test_interface_config_discovers_instrument_and_component_collections(monkeyp
             description=description,
             code=code,
             generatedCodePrefix=code,
-            metaData={"collectionType": collection},
+            metaData=meta,
         )
-        for description, code, collection in [
-            ("Microscope", "MICROSCOPE", "INSTRUMENT_COLLECTION"),
-            ("Detector", "DETECTOR", "COMPONENT_COLLECTION"),
-            ("Unrelated", "UNRELATED", "OTHER_COLLECTION"),
+        for description, code, meta in [
+            ("Microscope", "MICROSCOPE", {"category": "INSTRUMENT"}),
+            ("Detector", "DETECTOR", {"category": "COMPONENT"}),
+            ("Unrelated", "UNRELATED", {"collectionType": "OTHER_COLLECTION"}),
         ]
     ]
     session = SimpleNamespace(get_object_types=lambda: object_types)
