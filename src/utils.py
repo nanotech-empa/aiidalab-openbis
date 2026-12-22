@@ -95,7 +95,7 @@ def get_interface_config_info():
 
         meta = record.get("metaData")
         if isinstance(meta, dict):
-            meta_collection_type = meta.get("collectionType", "unknown")
+            meta_category = meta.get("category", "unknown")
             meta_type = meta.get("type")
             meta_icon = meta.get("icon", "")
             if meta_type == "slab":
@@ -108,9 +108,9 @@ def get_interface_config_info():
                 info["actions_types"][desc_str] = code_str
                 info["actions_types_codes"][desc_str] = prefix_str
                 info["actions_types_icons"][code_str] = meta_icon
-            elif meta_collection_type == "INSTRUMENT_COLLECTION":
+            elif meta_category == "INSTRUMENT":
                 info["instruments_types"][desc_str] = code_str
-            elif meta_collection_type == "COMPONENT_COLLECTION":
+            elif meta_category == "COMPONENT":
                 info["components_types"][desc_str] = code_str
 
     return info

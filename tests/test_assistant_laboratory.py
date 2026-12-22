@@ -12,14 +12,14 @@ from aiida_openbis.assistant_laboratory import (
 class CatalogClient:
     def get_object_types(self, **kwargs):
         types = [
-            ("MOLECULE", "MOLECULE_COLLECTION"),
-            ("INSTRUMENT.STM", "INSTRUMENT_COLLECTION"),
-            ("ION_PUMP", "COMPONENT_COLLECTION"),
+            ("MOLECULE", "MOLECULE"),
+            ("INSTRUMENT.STM", "INSTRUMENT"),
+            ("ION_PUMP", "COMPONENT"),
         ]
         return SimpleNamespace(
             totalCount=3,
             rows=[
-                {"code": code, "metaData": {"collectionType": group}}
+                {"code": code, "metaData": {"category": group}}
                 for code, group in types
             ],
         )
