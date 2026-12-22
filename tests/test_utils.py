@@ -206,12 +206,12 @@ def test_interface_config_discovers_instrument_and_component_collections(monkeyp
             description=description,
             code=code,
             generatedCodePrefix=code,
-            metaData={"category": category},
+            metaData=meta,
         )
-        for description, code, category in [
-            ("Microscope", "MICROSCOPE", "INSTRUMENT"),
-            ("Detector", "DETECTOR", "COMPONENT"),
-            ("Unrelated", "UNRELATED", "OTHER"),
+        for description, code, meta in [
+            ("Microscope", "MICROSCOPE", {"category": "INSTRUMENT"}),
+            ("Detector", "DETECTOR", {"category": "COMPONENT"}),
+            ("Unrelated", "UNRELATED", {"collectionType": "OTHER_COLLECTION"}),
         ]
     ]
     session = SimpleNamespace(get_object_types=lambda: object_types)
